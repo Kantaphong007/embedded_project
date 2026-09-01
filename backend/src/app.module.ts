@@ -1,0 +1,19 @@
+import { Module } from '@nestjs/common';
+import { PrismaModule } from './prisma/prisma.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { DevicesModule } from './modules/devices/devices.module';
+import { MedicationsModule } from './modules/medications/medications.module';
+import { SchedulesModule } from './modules/schedules/schedules.module';
+import { IntakeLogsModule } from './modules/intake-logs/intake-logs.module';
+
+@Module({
+  imports: [
+    PrismaModule,
+    AuthModule,
+    DevicesModule,
+    MedicationsModule,
+    SchedulesModule,
+    IntakeLogsModule,
+  ],
+})
+export class AppModule {}

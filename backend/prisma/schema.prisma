@@ -1,0 +1,97 @@
+// Prisma Database Schema for IoT Smart Pill Dispenser System
+// Database Provider: PostgreSQL (or SQLite/MySQL compatible)
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id          String       @id @default(uuid())
+  email       String       @unique
+  password    String       // Bcrypt hashed password
+  name        String
+  role        String       @default("PATIENT") // PATIENT, CAREGIVER, ADMIN
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @updatedAt
+  devices     Device[]
+  medications Medication[]
+}
+
+model Device {
+  id          String      @id @default(uuid())
+  mac_address String      @unique
+  api_key     String      @unique @default(uuid()) // API Key สำหรับ ESP32 Hardware Authenticated Endpoints
+  name        String
+  status      String      @default("ONLINE") // ONLINE, OFFLINE
+  user_id     String?
+  user        User?       @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  created_at  DateTime    @default(now())
+  updated_at  DateTime    @updatedAt
+  medications Medication[]
+  intake_logs IntakeLog[]
+}
+
+model Medication {
+  id                       String      @id @default(uuid())
+  rfid_code                String?     @unique // รหัส RFID/Barcode จากการสแกนเครื่อง ESP32
+  device_id                String?     // อุปกรณ์ ESP32 ที่ผูกยา
+  device                   Device?     @relation(fields: [device_id], references: [id], onDelete: SetNull)
+  user_id                  String?
+  user                     User?       @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  name                     String      // ชื่อยา
+  description              String?     // สรรพคุณ / รายละเอียดเพิ่มเติม
+  dosage                   String?     // ขนาดตัวยา เช่น 500 mg, 10 mL (Optional)
+  amount_per_dose          Float       @default(1.0) // รับประทานครั้งละ ___ เม็ด/แคปซูล
+  frequency_per_day        Int?        // วันละ ___ ครั้ง
+  meal_timing              String?     // BEFORE_MEAL (ก่อนอาหาร), AFTER_MEAL (หลังอาหาร)
+  
+  // ช่วงเวลาการรับประทาน (ตามฉลากซองยา)
+  take_morning             Boolean     @default(false) // เช้า
+  take_noon                Boolean     @default(false) // กลางวัน
+  take_evening             Boolean     @default(false) // เย็น
+  take_bedtime             Boolean     @default(false) // ก่อนนอน
+  every_hours              Int?        // หรือทุก ___ ชั่วโมง
+  
+  // คำแนะนำและข้อควรระวังพิเศษ (ตามฉลากซองยาแพทย์ไทย)
+  take_immediately_after   Boolean     @default(false) // ทานหลังอาหารทันที
+  before_meal_30_60_min    Boolean     @default(false) // ก่อนอาหาร 1/2-1 ชม.
+  take_until_finished      Boolean     @default(false) // ทานติดต่อกันทุกวันจนยาหมด
+  drink_plenty_water       Boolean     @default(false) // ดื่มน้ำตามมากๆ
+  causes_drowsiness        Boolean     @default(false) // ทานแล้วอาจง่วงซึม
+  avoid_milk_antacids      Boolean     @default(false) // ห้ามรับประทานร่วมกับนมและยาลดกรด
+  take_as_needed           Boolean     @default(false) // ใช้ยานี้เมื่อมีอาการ (PRN)
+  
+  // วันหมดอายุ & ช่องทางที่เพิ่มข้อมูล
+  do_not_use_after         DateTime?   // ยานี้ไม่ควรใช้หลังจากวันที่ ___
+  source                   String      @default("WEB") // WEB, ESP32_DEVICE
+  
+  created_at               DateTime    @default(now())
+  updated_at               DateTime    @updatedAt
+  schedules                Schedule[]
+  intake_logs              IntakeLog[]
+}
+
+model Schedule {
+  id             String     @id @default(uuid())
+  medication_id  String
+  medication     Medication @relation(fields: [medication_id], references: [id], onDelete: Cascade)
+  scheduled_time String     // เวลาที่ต้องทาน เช่น "08:00", "12:00", "18:00", "21:00"
+  days_of_week   String     // "MON,TUE,WED,THU,FRI,SAT,SUN"
+  created_at     DateTime   @default(now())
+  updated_at     DateTime   @updatedAt
+}
+
+model IntakeLog {
+  id            String     @id @default(uuid())
+  device_id     String
+  device        Device     @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  medication_id String
+  medication    Medication @relation(fields: [medication_id], references: [id], onDelete: Cascade)
+  status        String     // DISPENSED (จ่ายสำเร็จ), MISSED (ข้าม/พลาดเวลา), TAKEN_LATE (ทานช้า)
+  timestamp     DateTime   @default(now())
+}
