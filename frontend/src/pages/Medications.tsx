@@ -73,7 +73,7 @@ export const Medications: React.FC = () => {
   };
 
   const filteredMeds = medications.filter(
-    (m) => m.name.toLowerCase().includes(search.toLowerCase()) || (m.dosage || '').toLowerCase().includes(search.toLowerCase())
+    (m) => m.name.toLowerCase().includes(search.toLowerCase()) || (m.description || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -104,7 +104,7 @@ export const Medications: React.FC = () => {
         <Search className="w-4 h-4 text-slate-400" />
         <input
           type="text"
-          placeholder="ค้นหาชื่อยา หรือขนาดตัวยา..."
+          placeholder="ค้นหาชื่อยา หรือรายละเอียด..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="bg-transparent text-xs text-slate-900 placeholder-slate-400 focus:outline-none w-full font-medium"
@@ -129,7 +129,7 @@ export const Medications: React.FC = () => {
               <thead className="bg-slate-50 text-slate-500 font-mono text-[10px] uppercase tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4">MEDICATION NAME</th>
-                  <th className="py-3 px-4">DOSAGE & MEAL</th>
+                  <th className="py-3 px-4">INTAKE METHOD</th>
                   <th className="py-3 px-4">LABEL INSTRUCTIONS</th>
                   <th className="py-3 px-4 text-right">ACTION</th>
                 </tr>
@@ -139,16 +139,32 @@ export const Medications: React.FC = () => {
                   <tr key={med.id} className="hover:bg-slate-50 transition-colors">
                     {/* Name */}
                     <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900 text-xs">{med.name}</div>
+                      <div className="flex items-center gap-2">
+                        <div className="font-bold text-slate-900 text-xs">{med.name}</div>
+                        {med.compartment ? (
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                            Slot #{med.compartment.slot_number} (Active)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium">
+                            อยู่ในคลัง
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">{med.description || 'ไม่มีรายละเอียดเพิ่มเติม'}</div>
                     </td>
 
-                    {/* Dosage */}
+                    {/* Amount & Intake */}
                     <td className="py-3 px-4 space-y-0.5">
-                      <div className="font-bold font-mono text-slate-900">{med.dosage || '-'}</div>
-                      <div className="text-slate-600 text-[11px]">
-                        ครั้งละ {med.amount_per_dose || 1} เม็ด ({med.meal_timing === 'BEFORE_MEAL' ? 'ก่อนอาหาร' : 'หลังอาหาร'})
+                      <div className="font-bold font-mono text-slate-900">
+                        ครั้งละ {med.amount_per_dose || 1} เม็ด
                       </div>
+                      {med.meal_timing && (
+                        <div className="text-slate-600 text-[11px]">
+                          ({med.meal_timing === 'BEFORE_MEAL' ? 'ก่อนอาหาร' : 'หลังอาหาร'})
+                        </div>
+                      )}
                     </td>
 
                     {/* Label Advice */}

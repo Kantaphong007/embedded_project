@@ -1,26 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { clientApi } from '../api/client';
-import { Medication, IntakeLog, Device } from '../types';
+import { Medication, IntakeLog, Device, Compartment } from '../types';
 import { StatCard } from '../components/StatCard';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { EmptyState } from '../components/EmptyState';
+import { CompartmentBox } from '../components/CompartmentBox';
 import { 
   Pill, 
   CheckCircle2, 
   XCircle, 
-  Clock, 
   Cpu, 
+  Clock, 
   RefreshCw, 
-  Inbox,
+  Inbox, 
   AlertTriangle,
   Check,
-  X,
   Activity,
-  FileText
+  FileText,
+  Box,
+  AlertCircle
 } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
   const [medications, setMedications] = useState<Medication[]>([]);
+  const [compartments, setCompartments] = useState<Compartment[]>([]);
   const [intakeLogs, setIntakeLogs] = useState<IntakeLog[]>([]);
   const [device, setDevice] = useState<Device | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,7 +39,14 @@ export const Dashboard: React.FC = () => {
       ]);
       setMedications(meds);
       setIntakeLogs(logs);
-      if (devs.length > 0) setDevice(devs[0]);
+
+      const targetDev = devs.length > 0 ? devs[0] : null;
+      setDevice(targetDev);
+
+      if (targetDev) {
+        const cmps = await clientApi.getCompartments(targetDev.id);
+        setCompartments(cmps);
+      }
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
     } finally {
@@ -80,6 +90,11 @@ export const Dashboard: React.FC = () => {
     }
   };
 
+  // Identify active medications (currently in a box compartment slot)
+  const activeCompartments = compartments.filter((c) => Boolean(c.medication_id));
+  const activeMedicationIds = new Set(activeCompartments.map((c) => c.medication_id));
+  const activeMedications = medications.filter((m) => activeMedicationIds.has(m.id));
+
   const todayDispensedCount = intakeLogs.filter(
     (l) => l.status === 'DISPENSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
   ).length;
@@ -97,7 +112,7 @@ export const Dashboard: React.FC = () => {
             Swiss Clinical Registry / {new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
-            ระบบบริหารการทานยาและฮาร์ดแวร์ ESP32
+            ระบบบริหารการทานยาและกล่องยาอัจฉริยะ 3 ช่อง
           </h1>
         </div>
         <button
@@ -110,13 +125,13 @@ export const Dashboard: React.FC = () => {
         </button>
       </div>
 
-      {/* Swiss Metric Stat Grid */}
+      {/* Metric Stat Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="รายการยาในตารางวันนี้"
-          value={medications.length}
-          subtitle="รายการยาลงทะเบียน"
-          icon={Pill}
+          title="ยาที่ Active ในกล่องยา"
+          value={`${activeMedications.length} / 3 ช่อง`}
+          subtitle={`มีในคลังทั้งหมด ${medications.length} ชนิด`}
+          icon={Box}
         />
         <StatCard
           title="จ่ายยาสำเร็จวันนี้"
@@ -138,54 +153,69 @@ export const Dashboard: React.FC = () => {
         />
       </div>
 
+      {/* Compartment Box Management Component */}
+      <CompartmentBox
+        deviceId={device?.id || 'dev-1'}
+        compartments={compartments}
+        medications={medications}
+        loading={loading}
+        onRefresh={fetchData}
+      />
+
       {/* 2-Column Clinical Dispensary Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
-        {/* Left (2 Cols): Medication Table Registry & Dispense Flow */}
+        {/* Left (2 Cols): Active Daily Medication Schedule & Dispense Flow */}
         <div className="lg:col-span-2 space-y-6">
-          
           <div className="swiss-panel rounded-md p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                <FileText className="w-4 h-4 text-slate-600" />
-                รายการยาประจำวัน (Daily Dispensary Table)
-              </h2>
-              <span className="text-[10px] font-mono text-slate-500">{medications.length} ITEMS</span>
+              <div>
+                <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-slate-600" />
+                  ตารางเวลาจ่ายยาประจำวัน (เฉพาะยาที่ Active ในกล่อง)
+                </h2>
+              </div>
+              <span className="text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                {activeMedications.length} ACTIVE MEDS
+              </span>
             </div>
 
             {loading ? (
               <LoadingSkeleton type="card" count={2} />
-            ) : medications.length === 0 ? (
+            ) : activeMedications.length === 0 ? (
               <EmptyState
-                title="ยังไม่มีรายการยาในระบบ"
-                description="กรุณาเพิ่มรายการยาผ่านฟอร์มจัดการ หรือสแกนจากกล่องยา ESP32"
-                icon={Inbox}
+                title="ยังไม่มีรายการยาในช่องกล่องยา"
+                description="กรุณเลือกบรรจุยาลงในช่องที่ 1, 2 หรือ 3 ด้านบนเพื่อเปิดใช้งานตารางแจ้งเตือนประจำวัน"
+                icon={Box}
               />
             ) : (
               <div className="divide-y divide-slate-100">
-                {medications.map((med) => {
+                {activeMedications.map((med) => {
                   const isDone = intakeLogs.some(
                     (l) => l.medication_id === med.id && l.status === 'DISPENSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
                   );
+                  const cmp = compartments.find((c) => c.medication_id === med.id);
 
                   return (
                     <div key={med.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900">{med.name}</span>
-                          {med.dosage && (
-                            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                              {med.dosage}
+                          {cmp && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[9px] font-bold">
+                              SLOT #{cmp.slot_number}
                             </span>
                           )}
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {med.meal_timing === 'BEFORE_MEAL' ? 'ก่อนอาหาร' : 'หลังอาหาร'}
-                          </span>
+                          <span className="font-bold text-xs text-slate-900">{med.name}</span>
+                          {med.meal_timing && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {med.meal_timing === 'BEFORE_MEAL' ? 'ก่อนอาหาร' : 'หลังอาหาร'}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-500 flex items-center gap-3">
                           <span>รับประทานครั้งละ {med.amount_per_dose || 1} เม็ด</span>
                           {med.schedules && med.schedules.length > 0 && (
-                            <span className="font-mono text-[10px] text-slate-400">
+                            <span className="font-mono text-[10px] text-slate-600 font-bold">
                               เวลา: {med.schedules.map((s) => s.scheduled_time).join(', ')}
                             </span>
                           )}
@@ -230,83 +260,49 @@ export const Dashboard: React.FC = () => {
               </div>
             )}
           </div>
-
-          {/* Intake History Table */}
-          <div className="swiss-panel rounded-md p-4 space-y-3">
-            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Clock className="w-4 h-4 text-slate-600" />
-              บันทึกประวัติการทานยา (Audit Intake Log)
-            </h2>
-
-            {intakeLogs.length === 0 ? (
-              <p className="text-xs text-slate-400">ไม่มีประวัติในระบบ</p>
-            ) : (
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 font-mono text-[10px] uppercase border-b border-slate-200">
-                  <tr>
-                    <th className="py-2 px-3">TIMESTAMP</th>
-                    <th className="py-2 px-3">MEDICATION</th>
-                    <th className="py-2 px-3">DEVICE ID</th>
-                    <th className="py-2 px-3">STATUS</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                  {intakeLogs.slice(0, 5).map((log) => (
-                    <tr key={log.id}>
-                      <td className="py-2 px-3 text-slate-600">
-                        {new Date(log.timestamp).toLocaleString('th-TH')}
-                      </td>
-                      <td className="py-2 px-3 font-bold text-slate-900">
-                        {log.medication?.name || 'Paracetamol'}
-                      </td>
-                      <td className="py-2 px-3 text-slate-500">
-                        {log.device?.mac_address || '24:6F:28:AB:C1:99'}
-                      </td>
-                      <td className="py-2 px-3">
-                        <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                          log.status === 'DISPENSED'
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : 'bg-rose-50 text-rose-800 border border-rose-200'
-                        }`}>
-                          {log.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
         </div>
 
-        {/* Right (1 Col): ESP32 Hardware Status */}
-        <div className="space-y-4">
+        {/* Right (1 Col): Dispensary Activity Log */}
+        <div className="space-y-6">
           <div className="swiss-panel rounded-md p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-slate-700" />
-                <span className="font-bold text-xs text-slate-900 uppercase tracking-wider">ESP32 Device Monitor</span>
-              </div>
-              <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                CONNECTED
-              </span>
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <Activity className="w-4 h-4 text-slate-600" />
+                ประวัติการรับประทานยา (Activity Log)
+              </h2>
+              <span className="text-[10px] font-mono text-slate-400">REALTIME</span>
             </div>
 
-            <div className="text-xs text-slate-600 space-y-2 font-mono">
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-400">NAME:</span>
-                <strong className="text-slate-900">{device?.name || 'Smart Pill Box ESP32'}</strong>
+            {loading ? (
+              <LoadingSkeleton type="card" count={3} />
+            ) : intakeLogs.length === 0 ? (
+              <div className="text-center py-6 text-slate-400 text-xs italic">
+                ยังไม่มีบันทึกประวัติการทานยาในระบบ
               </div>
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-400">MAC:</span>
-                <span className="text-slate-800">{device?.mac_address || '24:6F:28:AB:C1:99'}</span>
+            ) : (
+              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                {intakeLogs.slice(0, 10).map((log) => {
+                  const logMedName = log.medication?.name || 'รายการยา';
+                  return (
+                    <div key={log.id} className="p-2.5 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-bold text-slate-900">{logMedName}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {new Date(log.timestamp).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded font-mono ${
+                        log.status === 'DISPENSED'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}>
+                        {log.status}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">SYSTEM HEALTH:</span>
-                <span className="text-emerald-700 font-bold">100% OPERATIONAL</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
 

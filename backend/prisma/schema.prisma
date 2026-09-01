@@ -30,24 +30,38 @@ model Device {
   status      String      @default("ONLINE") // ONLINE, OFFLINE
   user_id     String?
   user        User?       @relation(fields: [user_id], references: [id], onDelete: SetNull)
-  created_at  DateTime    @default(now())
-  updated_at  DateTime    @updatedAt
-  medications Medication[]
-  intake_logs IntakeLog[]
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @updatedAt
+  medications  Medication[]
+  intake_logs  IntakeLog[]
+  compartments Compartment[]
+}
+
+// ช่องใส่ยาในกล่องยาอัจฉริยะ (จำกัด 3 ช่องต่อเครื่อง)
+model Compartment {
+  id            String      @id @default(uuid())
+  slot_number   Int         // ช่องที่ 1, 2, 3
+  device_id     String
+  device        Device      @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  medication_id String?     @unique
+  medication    Medication? @relation(fields: [medication_id], references: [id], onDelete: SetNull)
+  created_at    DateTime    @default(now())
+  updated_at    DateTime    @updatedAt
+
+  @@unique([device_id, slot_number])
 }
 
 model Medication {
-  id                       String      @id @default(uuid())
-  rfid_code                String?     @unique // รหัส RFID/Barcode จากการสแกนเครื่อง ESP32
-  device_id                String?     // อุปกรณ์ ESP32 ที่ผูกยา
-  device                   Device?     @relation(fields: [device_id], references: [id], onDelete: SetNull)
+  id                       String       @id @default(uuid())
+  rfid_code                String?      @unique // รหัส RFID/Barcode จากการสแกนเครื่อง ESP32
+  device_id                String?      // อุปกรณ์ ESP32 ที่ผูกยา
+  device                   Device?      @relation(fields: [device_id], references: [id], onDelete: SetNull)
+  compartment              Compartment? // ช่องใส่ยาในกล่อง (ถ้าไม่ใส่ถือว่า inactive อยู่ในคลัง)
   user_id                  String?
-  user                     User?       @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  user                     User?        @relation(fields: [user_id], references: [id], onDelete: SetNull)
   name                     String      // ชื่อยา
   description              String?     // สรรพคุณ / รายละเอียดเพิ่มเติม
-  dosage                   String?     // ขนาดตัวยา เช่น 500 mg, 10 mL (Optional)
   amount_per_dose          Float       @default(1.0) // รับประทานครั้งละ ___ เม็ด/แคปซูล
-  frequency_per_day        Int?        // วันละ ___ ครั้ง
   meal_timing              String?     // BEFORE_MEAL (ก่อนอาหาร), AFTER_MEAL (หลังอาหาร)
   
   // ช่วงเวลาการรับประทาน (ตามฉลากซองยา)
@@ -55,7 +69,6 @@ model Medication {
   take_noon                Boolean     @default(false) // กลางวัน
   take_evening             Boolean     @default(false) // เย็น
   take_bedtime             Boolean     @default(false) // ก่อนนอน
-  every_hours              Int?        // หรือทุก ___ ชั่วโมง
   
   // คำแนะนำและข้อควรระวังพิเศษ (ตามฉลากซองยาแพทย์ไทย)
   take_immediately_after   Boolean     @default(false) // ทานหลังอาหารทันที

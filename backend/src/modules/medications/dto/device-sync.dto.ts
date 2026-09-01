@@ -12,8 +12,4 @@ export class DeviceSyncMedicationDto {
   @IsString()
   @IsOptional()
   name?: string;
-
-  @IsString()
-  @IsOptional()
-  dosage?: string;
 }

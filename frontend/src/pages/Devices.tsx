@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { clientApi } from '../api/client';
-import { Device, Medication } from '../types';
+import { Device, Medication, Compartment } from '../types';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { CompartmentBox } from '../components/CompartmentBox';
 import { 
   Cpu, 
   Wifi, 
@@ -18,6 +19,7 @@ import {
 export const Devices: React.FC = () => {
   const [devices, setDevices] = useState<Device[]>([]);
   const [medications, setMedications] = useState<Medication[]>([]);
+  const [compartments, setCompartments] = useState<Compartment[]>([]);
   const [loading, setLoading] = useState(true);
 
   // ESP32 Simulator State: Post Intake Log
@@ -37,6 +39,11 @@ export const Devices: React.FC = () => {
       setDevices(devs);
       setMedications(meds);
       if (meds.length > 0 && !logMedId) setLogMedId(meds[0].id);
+
+      if (devs.length > 0) {
+        const cmps = await clientApi.getCompartments(devs[0].id);
+        setCompartments(cmps);
+      }
     } finally {
       setLoading(false);
     }
@@ -74,7 +81,7 @@ export const Devices: React.FC = () => {
             การเชื่อมต่ออุปกรณ์ IoT & Hardware Test Bench
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            มอนิเตอร์สถานะกล่องยา ESP32 และทดสอบจำลองยิง Payload การจ่ายยา
+            มอนิเตอร์สถานะกล่องยา ESP32, จัดช่องบรรจุยาในกล่อง และทดสอบจำลองยิง Payload การจ่ายยา
           </p>
         </div>
         <button
@@ -118,6 +125,15 @@ export const Devices: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Compartment Box Slot Management Component */}
+      <CompartmentBox
+        deviceId={devices.length > 0 ? devices[0].id : 'dev-1'}
+        compartments={compartments}
+        medications={medications}
+        loading={loading}
+        onRefresh={fetchDevices}
+      />
 
       {/* Hardware Simulator Section */}
       <div className="space-y-4 pt-3 border-t border-slate-200">
@@ -179,7 +195,7 @@ export const Devices: React.FC = () => {
               >
                 {medications.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.dosage})
+                    {m.name}
                   </option>
                 ))}
               </select>

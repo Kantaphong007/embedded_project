@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Device, Medication, IntakeLog, Schedule } from '../types';
+import { Device, Medication, IntakeLog, Schedule, Compartment } from '../types';
 
 const API_BASE_URL = 'http://localhost:3000/api';
 
@@ -30,9 +30,7 @@ const MOCK_MEDICATIONS: Medication[] = [
     id: 'med-1',
     name: 'พาราเซตามอล (Paracetamol)',
     description: 'ยาบรรเทาปวด ลดไข้',
-    dosage: '500 mg',
     amount_per_dose: 1,
-    frequency_per_day: 3,
     meal_timing: 'AFTER_MEAL',
     take_morning: true,
     take_noon: true,
@@ -53,9 +51,7 @@ const MOCK_MEDICATIONS: Medication[] = [
     id: 'med-2',
     name: 'อะม็อกซีซิลลิน (Amoxicillin)',
     description: 'ยาปฏิชีวนะ ฆ่าเชื้อแบคทีเรีย',
-    dosage: '250 mg',
     amount_per_dose: 2,
-    frequency_per_day: 2,
     meal_timing: 'BEFORE_MEAL',
     take_morning: true,
     take_evening: true,
@@ -83,6 +79,15 @@ const MOCK_INTAKE_LOGS: IntakeLog[] = [
     medication: MOCK_MEDICATIONS[0],
   },
 ];
+
+const MOCK_COMPARTMENTS: Compartment[] = [
+  { id: 'cmp-1', slot_number: 1, device_id: 'dev-1', medication_id: 'med-1', medication: MOCK_MEDICATIONS[0] },
+  { id: 'cmp-2', slot_number: 2, device_id: 'dev-1', medication_id: 'med-2', medication: MOCK_MEDICATIONS[1] },
+  { id: 'cmp-3', slot_number: 3, device_id: 'dev-1', medication_id: null, medication: null },
+];
+
+MOCK_MEDICATIONS[0].compartment = MOCK_COMPARTMENTS[0];
+MOCK_MEDICATIONS[1].compartment = MOCK_COMPARTMENTS[1];
 
 export const clientApi = {
   // Auth API
@@ -140,7 +145,6 @@ export const clientApi = {
       const newMed: Medication = {
         id: `med-${Date.now()}`,
         name: data.name || 'ยาใหม่',
-        dosage: data.dosage || '1 เม็ด',
         amount_per_dose: data.amount_per_dose || 1,
         source: 'WEB',
         ...data,
@@ -209,6 +213,54 @@ export const clientApi = {
       return res.data;
     } catch (e) {
       return { id: `sch-${Date.now()}`, ...schedule };
+    }
+  },
+
+  // Compartments API (Pill Box 3 Slots)
+  async getCompartments(deviceId: string): Promise<Compartment[]> {
+    try {
+      const res = await api.get(`/devices/${deviceId}/compartments`);
+      return res.data;
+    } catch (e) {
+      return MOCK_COMPARTMENTS;
+    }
+  },
+
+  async updateCompartment(deviceId: string, slotNumber: number, medicationId: string | null): Promise<Compartment> {
+    try {
+      const res = await api.put(`/devices/${deviceId}/compartments/${slotNumber}`, { medication_id: medicationId });
+      return res.data;
+    } catch (e) {
+      // Clear if medicationId is already in another slot in MOCK_COMPARTMENTS
+      if (medicationId) {
+        MOCK_COMPARTMENTS.forEach((c) => {
+          if (c.medication_id === medicationId) {
+            c.medication_id = null;
+            c.medication = null;
+          }
+        });
+      }
+      const slotIndex = MOCK_COMPARTMENTS.findIndex((c) => c.slot_number === slotNumber);
+      const med = MOCK_MEDICATIONS.find((m) => m.id === medicationId) || null;
+
+      // Update medication compartment link
+      MOCK_MEDICATIONS.forEach((m) => {
+        if (m.compartment?.slot_number === slotNumber) {
+          m.compartment = null;
+        }
+      });
+      if (med) {
+        med.compartment = { id: `cmp-${slotNumber}`, slot_number: slotNumber, device_id: deviceId, medication_id: med.id };
+      }
+
+      if (slotIndex !== -1) {
+        MOCK_COMPARTMENTS[slotIndex].medication_id = medicationId;
+        MOCK_COMPARTMENTS[slotIndex].medication = med;
+        return MOCK_COMPARTMENTS[slotIndex];
+      }
+      const newSlot: Compartment = { id: `cmp-${slotNumber}`, slot_number: slotNumber, device_id: deviceId, medication_id: medicationId, medication: med };
+      MOCK_COMPARTMENTS.push(newSlot);
+      return newSlot;
     }
   },
 };

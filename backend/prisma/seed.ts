@@ -40,9 +40,7 @@ async function main() {
     data: {
       name: 'พาราเซตามอล (Paracetamol)',
       description: 'ยาบรรเทาปวด ลดไข้',
-      dosage: '500 mg',
       amount_per_dose: 1.0,
-      frequency_per_day: 3,
       meal_timing: 'AFTER_MEAL',
       take_morning: true,
       take_noon: true,
@@ -69,9 +67,7 @@ async function main() {
     data: {
       name: 'อะม็อกซีซิลลิน (Amoxicillin)',
       description: 'ยาปฏิชีวนะ รักษาการติดเชื้อแบคทีเรีย',
-      dosage: '250 mg',
       amount_per_dose: 2.0,
-      frequency_per_day: 2,
       meal_timing: 'BEFORE_MEAL',
       take_morning: true,
       take_evening: true,
@@ -94,7 +90,28 @@ async function main() {
 
   console.log(`✅ Created Medications: ${med1.name}, ${med2.name}`);
 
-  // 4. Sample Intake Logs
+  // 4. Assign Medications to 3 Compartment Slots of Smart Pill Dispenser
+  await prisma.compartment.upsert({
+    where: { device_id_slot_number: { device_id: device.id, slot_number: 1 } },
+    update: { medication_id: med1.id },
+    create: { device_id: device.id, slot_number: 1, medication_id: med1.id },
+  });
+
+  await prisma.compartment.upsert({
+    where: { device_id_slot_number: { device_id: device.id, slot_number: 2 } },
+    update: { medication_id: med2.id },
+    create: { device_id: device.id, slot_number: 2, medication_id: med2.id },
+  });
+
+  await prisma.compartment.upsert({
+    where: { device_id_slot_number: { device_id: device.id, slot_number: 3 } },
+    update: { medication_id: null },
+    create: { device_id: device.id, slot_number: 3, medication_id: null },
+  });
+
+  console.log(`✅ Assigned Compartment Slots: Slot 1 -> ${med1.name}, Slot 2 -> ${med2.name}, Slot 3 -> Empty`);
+
+  // 5. Sample Intake Logs
   const now = new Date();
   await prisma.intakeLog.createMany({
     data: [

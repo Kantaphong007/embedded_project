@@ -18,17 +18,9 @@ export class CreateMedicationDto {
   @IsOptional()
   description?: string;
 
-  @IsString()
-  @IsOptional()
-  dosage?: string;
-
   @IsNumber()
   @IsOptional()
   amount_per_dose?: number;
-
-  @IsNumber()
-  @IsOptional()
-  frequency_per_day?: number;
 
   @IsString()
   @IsOptional()
@@ -49,10 +41,6 @@ export class CreateMedicationDto {
   @IsBoolean()
   @IsOptional()
   take_bedtime?: boolean;
-
-  @IsNumber()
-  @IsOptional()
-  every_hours?: number;
 
   @IsBoolean()
   @IsOptional()

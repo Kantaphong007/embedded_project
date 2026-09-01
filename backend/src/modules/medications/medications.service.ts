@@ -11,6 +11,7 @@ export class MedicationsService {
       include: {
         schedules: true,
         device: true,
+        compartment: true,
       },
       orderBy: { created_at: 'desc' },
     });
@@ -19,32 +20,31 @@ export class MedicationsService {
   async findOne(id: string) {
     const med = await this.prisma.medication.findUnique({
       where: { id },
-      include: { schedules: true, device: true, intake_logs: true },
+      include: { schedules: true, device: true, compartment: true, intake_logs: true },
     });
     if (!med) throw new NotFoundException('ไม่พบข้อมูลยาในระบบ');
     return med;
   }
 
   async create(dto: CreateMedicationDto) {
-    // Build nested schedule create data from DTO
-    const scheduleData = (dto.schedules || []).map((s) => ({
-      scheduled_time: s.scheduled_time,
-      days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
-    }));
+    // Build nested schedule create data from DTO and sort chronologically by scheduled_time
+    const scheduleData = (dto.schedules || [])
+      .map((s) => ({
+        scheduled_time: s.scheduled_time,
+        days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
+      }))
+      .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time));
 
     return this.prisma.medication.create({
       data: {
         name: dto.name,
         description: dto.description,
-        dosage: dto.dosage,
         amount_per_dose: dto.amount_per_dose ?? 1.0,
-        frequency_per_day: dto.frequency_per_day ?? 1,
-        meal_timing: dto.meal_timing || 'AFTER_MEAL',
+        meal_timing: dto.meal_timing || null,
         take_morning: dto.take_morning ?? false,
         take_noon: dto.take_noon ?? false,
         take_evening: dto.take_evening ?? false,
         take_bedtime: dto.take_bedtime ?? false,
-        every_hours: dto.every_hours ? Number(dto.every_hours) : null,
         take_immediately_after: dto.take_immediately_after ?? false,
         before_meal_30_60_min: dto.before_meal_30_60_min ?? false,
         take_until_finished: dto.take_until_finished ?? false,
@@ -73,25 +73,24 @@ export class MedicationsService {
       where: { medication_id: id },
     });
 
-    const scheduleData = (dto.schedules || []).map((s) => ({
-      scheduled_time: s.scheduled_time,
-      days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
-    }));
+    const scheduleData = (dto.schedules || [])
+      .map((s) => ({
+        scheduled_time: s.scheduled_time,
+        days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
+      }))
+      .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time));
 
     return this.prisma.medication.update({
       where: { id },
       data: {
         name: dto.name,
         description: dto.description,
-        dosage: dto.dosage,
         amount_per_dose: dto.amount_per_dose,
-        frequency_per_day: dto.frequency_per_day,
         meal_timing: dto.meal_timing,
         take_morning: dto.take_morning,
         take_noon: dto.take_noon,
         take_evening: dto.take_evening,
         take_bedtime: dto.take_bedtime,
-        every_hours: dto.every_hours ? Number(dto.every_hours) : null,
         take_immediately_after: dto.take_immediately_after,
         before_meal_30_60_min: dto.before_meal_30_60_min,
         take_until_finished: dto.take_until_finished,

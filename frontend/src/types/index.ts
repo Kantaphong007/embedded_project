@@ -1,13 +1,23 @@
 export interface Device {
   id: string;
   mac_address: string;
+  api_key?: string;
   name: string;
   status: 'ONLINE' | 'OFFLINE';
   created_at?: string;
   medications?: Medication[];
+  compartments?: Compartment[];
   _count?: {
     intake_logs: number;
   };
+}
+
+export interface Compartment {
+  id: string;
+  slot_number: number; // 1, 2, 3
+  device_id: string;
+  medication_id?: string | null;
+  medication?: Medication | null;
 }
 
 export interface Schedule {
@@ -21,9 +31,7 @@ export interface Medication {
   id: string;
   name: string;
   description?: string;
-  dosage: string;
   amount_per_dose: number;
-  frequency_per_day?: number;
   meal_timing?: 'BEFORE_MEAL' | 'AFTER_MEAL';
   
   // Timing checkable flags
@@ -31,7 +39,6 @@ export interface Medication {
   take_noon?: boolean;
   take_evening?: boolean;
   take_bedtime?: boolean;
-  every_hours?: number;
   
   // Thai prescription envelope fields
   take_immediately_after?: boolean;
@@ -47,6 +54,7 @@ export interface Medication {
   source?: 'WEB' | 'ESP32_DEVICE';
   device_id?: string;
   device?: Device;
+  compartment?: Compartment | null;
   schedules?: Schedule[];
   created_at?: string;
 }
