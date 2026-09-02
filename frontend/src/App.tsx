@@ -23,9 +23,9 @@ export const App: React.FC = () => {
             <Route
               path="/*"
               element={
-                <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row antialiased">
+                <div className="min-h-screen bg-[#ebf0ea] text-[#142116] flex flex-col lg:flex-row antialiased selection:bg-[#567d63] selection:text-white">
                   <Navbar />
-                  <main className="flex-1 lg:pl-60 pt-16 lg:pt-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full transition-all">
+                  <main className="flex-1 lg:pl-64 pt-20 lg:pt-8 px-4 sm:px-6 lg:px-8 pb-12 max-w-7xl mx-auto w-full transition-all">
                     <Routes>
                       <Route path="/" element={<Dashboard />} />
                       <Route path="/calendar" element={<CalendarView />} />

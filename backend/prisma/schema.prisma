@@ -93,6 +93,7 @@ model Schedule {
   id             String     @id @default(uuid())
   medication_id  String
   medication     Medication @relation(fields: [medication_id], references: [id], onDelete: Cascade)
+  label          String?    // ชื่อป้ายมื้อยา เช่น "เช้า", "กลางวัน", "ก่อนนอน"
   scheduled_time String     // เวลาที่ต้องทาน เช่น "08:00", "12:00", "18:00", "21:00"
   days_of_week   String     // "MON,TUE,WED,THU,FRI,SAT,SUN"
   created_at     DateTime   @default(now())

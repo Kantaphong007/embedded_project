@@ -23,6 +23,7 @@ export interface Compartment {
 export interface Schedule {
   id?: string;
   medication_id?: string;
+  label?: string;
   scheduled_time: string; // e.g. "08:00"
   days_of_week: string;   // e.g. "MON,TUE,WED,THU,FRI,SAT,SUN"
 }

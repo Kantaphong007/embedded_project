@@ -12,18 +12,18 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white w-full max-w-3xl rounded-3xl border border-slate-200 shadow-2xl overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142116]/40 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white w-full max-w-3xl rounded-[32px] border border-[#d5ded3] shadow-2xl overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#e1ebe0] bg-[#f2f6f1]">
+          <h2 className="text-base font-bold text-[#142116] tracking-tight">
             {title}
           </h2>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+            className="btn-circle !w-8 !h-8 hover:bg-slate-200"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 text-[#142116]" />
           </button>
         </div>
 

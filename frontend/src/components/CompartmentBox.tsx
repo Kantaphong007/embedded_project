@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { CustomSelect } from './CustomSelect';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Compartment, Medication } from '../types';
 import { clientApi } from '../api/client';
-import { Box, CheckCircle2, Clock, PlusCircle, Trash2, AlertCircle, Layers, RefreshCw } from 'lucide-react';
+import { formatThaiTime } from '../utils/formatTime';
+import { Box, CheckCircle2, Clock, PlusCircle, Trash2, AlertCircle, Layers, RefreshCw, ChevronRight } from 'lucide-react';
 
 interface CompartmentBoxProps {
   deviceId: string;
@@ -20,6 +23,7 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
 }) => {
   const [updatingSlot, setUpdatingSlot] = useState<number | null>(null);
   const [selectedMedForSlot, setSelectedMedForSlot] = useState<Record<number, string>>({});
+  const [confirmUnassignSlot, setConfirmUnassignSlot] = useState<{ slotNumber: number; medName: string } | null>(null);
 
   const ACTIVE_DISPENSER_IMAGE = '/images/Gemini_Generated_Image_eqll8eeqll8eeqll (1).jpg';
   const VACANT_DISPENSER_IMAGE = '/images/pocket (1).png';
@@ -62,51 +66,55 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
   };
 
   return (
-    <div className="swiss-panel p-5 rounded-md space-y-4 relative">
+    <div className="sage-panel p-6 space-y-5 relative">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e1ebe0] pb-4">
         <div>
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 tracking-tight">
-            <Box className="w-4.5 h-4.5 text-slate-800" />
-            การจัดวางยาในช่องกล่องยา 3D Hardware (3 Dispenser Modules)
+          <div className="flex items-center gap-2">
+            <span className="sage-badge flex items-center gap-1.5">
+              <Box className="w-3.5 h-3.5 text-[#567d63]" />
+              3 Dispenser Modules
+            </span>
+          </div>
+          <h2 className="text-base font-bold text-[#142116] tracking-tight mt-1">
+            การจัดวางยาในช่องกล่องยา (Smart Dispenser Box)
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            ยาที่บรรจุลงในโมดูลจ่ายยา (สูงสุด 3 ช่อง) เท่านั้นที่จะถือว่า <strong>Active</strong> และเปิดใช้งานระบบแจ้งเตือนอัตโนมัติ
+          <p className="text-xs text-[#586759] mt-0.5">
+            ยาที่บรรจุลงในช่องกล่องยา (สูงสุด 3 ชนิด) เท่านั้นที่จะถือว่า <strong className="text-[#1f5c35]">Active</strong> และเปิดระบบแจ้งเตือน
           </p>
         </div>
 
         {loading ? (
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-mono font-semibold">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-800" />
+          <div className="flex items-center gap-2 text-xs text-[#586759] font-bold">
+            <RefreshCw className="w-4 h-4 animate-spin text-[#567d63]" />
             <span>LOADING MODULES...</span>
           </div>
         ) : unassignedRegistryCount > 0 ? (
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium self-start">
-            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fff6e5] border border-[#f7e0b5] text-[#8a5d14] text-xs font-bold self-start">
+            <AlertCircle className="w-4 h-4 text-[#d97706] shrink-0" />
             <span>มียาในคลัง {unassignedRegistryCount} รายการที่ยังไม่ได้ใส่กล่อง</span>
           </div>
         ) : null}
       </div>
 
       {/* 3 Compartment Hardware Slots Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {loading ? (
-          // Skeleton Loading UI for 3 slots
           [1, 2, 3].map((num) => (
             <div
               key={num}
-              className="p-4 rounded-lg border-2 border-slate-200 bg-slate-50 space-y-4 animate-pulse"
+              className="p-5 rounded-[24px] border border-[#e1ebe0] bg-[#f8faf7] space-y-4 animate-pulse"
             >
               <div className="flex items-center justify-between">
-                <div className="w-24 h-4 bg-slate-200 rounded"></div>
-                <div className="w-16 h-4 bg-slate-200 rounded"></div>
+                <div className="w-28 h-5 bg-[#e2ebe0] rounded-full"></div>
+                <div className="w-20 h-5 bg-[#e2ebe0] rounded-full"></div>
               </div>
-              <div className="h-32 bg-slate-200 rounded-md flex items-center justify-center">
-                <RefreshCw className="w-6 h-6 text-slate-400 animate-spin" />
+              <div className="h-36 bg-[#e2ebe0] rounded-2xl flex items-center justify-center">
+                <RefreshCw className="w-6 h-6 text-[#728273] animate-spin" />
               </div>
               <div className="space-y-2">
-                <div className="w-3/4 h-4 bg-slate-200 rounded"></div>
-                <div className="w-1/2 h-3 bg-slate-200 rounded"></div>
+                <div className="w-3/4 h-4 bg-[#e2ebe0] rounded-full"></div>
+                <div className="w-1/2 h-3 bg-[#e2ebe0] rounded-full"></div>
               </div>
             </div>
           ))
@@ -119,17 +127,15 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
             return (
               <div
                 key={slot.slot_number}
-                className={`p-4 rounded-lg border-2 transition-all flex flex-col justify-between space-y-3 relative overflow-hidden ${
-                  med
-                    ? 'bg-white border-slate-900'
-                    : 'bg-slate-50/70 border-slate-200 border-dashed hover:border-slate-300'
+                className={`sage-card p-5 flex flex-col justify-between space-y-4 relative transition-all ${
+                  med ? 'border-[#b4c7b0]' : 'border-[#dbe3d9] bg-[#fafcf9]'
                 }`}
               >
                 {/* Individual Slot Updating Glassmorphism Overlay */}
                 {isUpdating && (
-                  <div className="absolute inset-0 bg-white/85 backdrop-blur-2xs flex flex-col items-center justify-center gap-2 z-30 transition-all">
-                    <RefreshCw className="w-6 h-6 text-slate-900 animate-spin" />
-                    <span className="text-xs font-bold text-slate-800 font-sans">
+                  <div className="absolute inset-0 bg-white/90 backdrop-blur-xs flex flex-col items-center justify-center gap-2 z-30 transition-all rounded-[24px]">
+                    <RefreshCw className="w-6 h-6 text-[#567d63] animate-spin" />
+                    <span className="text-xs font-bold text-[#142116]">
                       กำลังปรับเปลี่ยนโมดูล #{slot.slot_number}...
                     </span>
                   </div>
@@ -137,24 +143,24 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
 
                 {/* Slot Top Header */}
                 <div className="flex items-center justify-between z-10">
-                  <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold flex items-center gap-1">
-                    <Layers className="w-3 h-3" />
-                    DISPENSER MODULE #{slot.slot_number}
+                  <span className="btn-dark !py-1 !px-3 !text-[11px] flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-[#567d63]" />
+                    MODULE #{slot.slot_number}
                   </span>
 
                   {med ? (
-                    <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      Active ในกล่อง
+                    <span className="sage-badge flex items-center gap-1 text-[11px]">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#567d63]" />
+                      กำลังใช้งาน
                     </span>
                   ) : (
-                    <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                      ว่าง (Vacant)
+                    <span className="text-[11px] font-bold text-[#728273] bg-[#f0f4ef] px-3 py-1 rounded-full border border-[#dce5db]">
+                      ว่าง
                     </span>
                   )}
                 </div>
 
-                {/* 3D Hardware Device Render View — Active vs Vacant Hardware Models */}
+                {/* 3D Hardware Device Render View */}
                 <div className="relative py-2 flex items-center justify-center">
                   <div className="relative flex items-center justify-center">
                     <img
@@ -166,7 +172,7 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
                       }`}
                     />
                     {med && (
-                      <span className="absolute bottom-0 right-0 bg-emerald-600 text-white text-[9px] font-bold font-mono px-1.5 py-0.5 rounded-full">
+                      <span className="absolute bottom-0 right-0 bg-[#567d63] text-white text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#486a54]">
                         LOADED
                       </span>
                     )}
@@ -175,69 +181,67 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
 
                 {/* Slot Details Section */}
                 {med ? (
-                  <div className="space-y-2 z-10 bg-slate-50 p-2.5 rounded-md border border-slate-200">
+                  <div className="space-y-2.5 z-10 bg-[#f2f6f1] p-3.5 rounded-2xl border border-[#e1ebe0]">
                     <div>
-                      <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                      <h4 className="font-bold text-[#142116] text-xs flex items-center gap-1.5">
                         <span>{med.name}</span>
                       </h4>
                       {med.description && (
-                        <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">{med.description}</p>
+                        <p className="text-[11px] text-[#586759] line-clamp-1 mt-0.5">{med.description}</p>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                      <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-medium">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#d8e2d7] text-[#142116] font-bold">
                         ครั้งละ {med.amount_per_dose || 1} เม็ด
                       </span>
                       {med.meal_timing && (
-                        <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-medium">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#d8e2d7] text-[#142116] font-bold">
                           {med.meal_timing === 'BEFORE_MEAL' ? 'ก่อนอาหาร' : 'หลังอาหาร'}
                         </span>
                       )}
                     </div>
 
                     {med.schedules && med.schedules.length > 0 && (
-                      <div className="flex items-center gap-1 text-[10px] text-slate-700 bg-white p-1.5 rounded border border-slate-200">
-                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#142116] bg-white p-2 rounded-xl border border-[#d8e2d7]">
+                        <Clock className="w-3.5 h-3.5 text-[#567d63] shrink-0" />
                         <span className="font-mono font-bold">
-                          {med.schedules.map((s) => s.scheduled_time).join(', ')}
+                          {med.schedules.map((s) => formatThaiTime(s.scheduled_time)).join(', ')}
                         </span>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="py-1 text-center space-y-2.5 z-10">
-                    <p className="text-[11px] text-slate-400 italic">
-                      โมดูลที่ {slot.slot_number} ยังไม่มีตัวยาบรรจุ
+                  <div className="py-2 text-center space-y-3 z-10">
+                    <p className="text-xs text-[#728273] font-medium italic">
+                      ยังไม่มีรายการยาบรรจุในโมดูลที่ {slot.slot_number}
                     </p>
 
-                    <div className="space-y-1.5">
-                      <select
+                    <div className="space-y-2">
+                      <CustomSelect
                         value={pendingSelectId}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setSelectedMedForSlot((prev) => ({
                             ...prev,
-                            [slot.slot_number]: e.target.value,
+                            [slot.slot_number]: val,
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-white border border-slate-300 text-slate-900 text-xs focus:outline-none focus:border-slate-900 font-medium"
-                      >
-                        <option value="">-- เลือกยาจากคลังใส่ช่องนี้ --</option>
-                        {availableMedications.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="-- เลือกยาจากคลังใส่ช่องนี้ --"
+                        options={availableMedications.map((m) => ({
+                          value: m.id,
+                          label: m.name,
+                          sublabel: m.description || undefined,
+                        }))}
+                      />
 
                       {pendingSelectId && (
                         <button
                           type="button"
                           disabled={isUpdating}
                           onClick={() => handleAssignMedication(slot.slot_number, pendingSelectId)}
-                          className="w-full py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1 shadow-2xs"
+                          className="btn-primary !py-2.5 !px-4 !text-xs w-full flex items-center justify-center gap-1.5"
                         >
-                          <PlusCircle className="w-3.5 h-3.5" />
+                          <PlusCircle className="w-4 h-4" />
                           บรรจุลงในโมดูล #{slot.slot_number}
                         </button>
                       )}
@@ -250,8 +254,8 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
                   <button
                     type="button"
                     disabled={isUpdating}
-                    onClick={() => handleAssignMedication(slot.slot_number, null)}
-                    className="w-full py-1.5 rounded bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-semibold text-[11px] transition-colors flex items-center justify-center gap-1 border border-slate-200 z-10"
+                    onClick={() => setConfirmUnassignSlot({ slotNumber: slot.slot_number, medName: med.name })}
+                    className="btn-secondary !py-2 !px-4 !text-xs w-full flex items-center justify-center gap-1.5 border border-[#cce0cb] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors z-10"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     {isUpdating ? 'กำลังอัปเดต...' : 'ถอดออกจากโมดูล'}
@@ -262,6 +266,24 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
           })
         )}
       </div>
+
+      {/* Unassign Medication Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!confirmUnassignSlot}
+        title="ยืนยันการถอดยาออกจากโมดูล"
+        description={`คุณต้องการถอด "${confirmUnassignSlot?.medName}" ออกจากโมดูล #${confirmUnassignSlot?.slotNumber} ใช่หรือไม่?`}
+        confirmText="ยืนยันถอดยา"
+        cancelText="ยกเลิก"
+        variant="warning"
+        loading={updatingSlot !== null}
+        onConfirm={async () => {
+          if (confirmUnassignSlot) {
+            await handleAssignMedication(confirmUnassignSlot.slotNumber, null);
+            setConfirmUnassignSlot(null);
+          }
+        }}
+        onCancel={() => setConfirmUnassignSlot(null)}
+      />
     </div>
   );
 };

@@ -1,20 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Medication } from '../types';
-import { Pill, Clock, AlertCircle, FileText, Calendar, Plus, Trash2 } from 'lucide-react';
+import { Medication, Schedule } from '../types';
+import { formatThaiTime } from '../utils/formatTime';
+import { Pill, Clock, AlertCircle, FileText, Calendar, Plus, Trash2, AlertTriangle, Check, RefreshCw } from 'lucide-react';
 
 interface MedicationFormProps {
   initialData?: Medication | null;
-  onSubmit: (formData: Partial<Medication>) => Promise<void>;
+  onSubmit: (data: Partial<Medication>) => Promise<void>;
   onCancel: () => void;
 }
 
 type ScheduleMode = 'preset' | 'custom';
 
 interface ScheduleEntry {
+  id?: string;
+  slotKey?: string;
   label: string;
   scheduled_time: string;
   days_of_week: string;
-  slotKey?: string;
 }
 
 export const MedicationForm: React.FC<MedicationFormProps> = ({
@@ -63,7 +65,7 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
     return map[slot] || '08:00';
   };
 
-  // Synchronize preset checkboxes with schedules
+  // Sync preset slots into schedule array when checkboxes change
   useEffect(() => {
     if (scheduleMode !== 'preset') return;
 
@@ -109,7 +111,6 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
     }
   }, [initialData]);
 
-  // Mode Handlers
   const switchToPreset = () => {
     setScheduleMode('preset');
     setFormData((prev) => ({
@@ -126,6 +127,8 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
     if (schedules.length === 0) {
       setSchedules([
         { label: 'เวลาเตือน #1', scheduled_time: '08:00', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
+        { label: 'เวลาเตือน #2', scheduled_time: '12:00', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
+        { label: 'เวลาเตือน #3', scheduled_time: '18:00', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
       ]);
     }
   };
@@ -159,6 +162,16 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
     setSchedules((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleLabelChange = (index: number, newLabel: string) => {
+    setSchedules((prev) => {
+      const updated = [...prev];
+      if (updated[index]) {
+        updated[index] = { ...updated[index], label: newLabel };
+      }
+      return updated;
+    });
+  };
+
   const handleTimeChange = (index: number, newTime: string) => {
     setSchedules((prev) => {
       const updated = [...prev];
@@ -179,6 +192,7 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
       const schedulePayload = [...schedules]
         .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time))
         .map((s) => ({
+          label: s.label,
           scheduled_time: s.scheduled_time,
           days_of_week: s.days_of_week,
         }));
@@ -192,17 +206,17 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
   const isCustomMode = scheduleMode === 'custom';
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+    <form onSubmit={handleSubmit} className="space-y-5 text-xs">
       {/* General Section */}
-      <div className="bg-slate-50 p-3.5 rounded-md border border-slate-200 space-y-3">
-        <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
-          <Pill className="w-3.5 h-3.5 text-slate-600" />
+      <div className="bg-[#f2f6f1] p-5 rounded-[22px] border border-[#e1ebe0] space-y-3.5">
+        <h3 className="text-xs font-bold text-[#142116] flex items-center gap-2 tracking-tight">
+          <Pill className="w-4 h-4 text-[#567d63]" />
           ข้อมูลชื่อยาและรายละเอียด
         </h3>
         <div className="grid grid-cols-1 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              ชื่อยา <span className="text-red-500">*</span>
+            <label className="block text-xs font-bold text-[#142116] mb-1.5">
+              ชื่อยา <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
@@ -210,37 +224,51 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
               placeholder="เช่น พาราเซตามอล (Paracetamol)"
               value={formData.name || ''}
               onChange={(e) => handleChange('name', e.target.value)}
-              className="w-full px-3 py-2 rounded-md bg-white border border-slate-300 text-slate-900 text-xs focus:border-slate-900 focus:outline-none"
+              className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold focus:border-[#567d63] focus:outline-none"
             />
           </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            สรรพคุณ / รายละเอียดเพิ่มเติม <span className="text-[10px] font-normal text-slate-400 ml-1">(Optional)</span>
-          </label>
-          <input
-            type="text"
-            placeholder="เช่น ยาบรรเทาปวด ลดไข้"
-            value={formData.description || ''}
-            onChange={(e) => handleChange('description', e.target.value)}
-            className="w-full px-3 py-2 rounded-md bg-white border border-slate-300 text-slate-900 text-xs focus:border-slate-900 focus:outline-none"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-[#142116] mb-1.5">
+              สรรพคุณ / รายละเอียดเพิ่มเติม <span className="text-[10px] font-semibold text-[#718272] ml-1">(Optional)</span>
+            </label>
+            <input
+              type="text"
+              placeholder="เช่น ยาบรรเทาปวด ลดไข้"
+              value={formData.description || ''}
+              onChange={(e) => handleChange('description', e.target.value)}
+              className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold focus:border-[#567d63] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#142116] mb-1.5 flex items-center justify-between">
+              <span>วันหมดอายุ / ห้ามใช้ยาหลังจากวันที่</span>
+              <span className="text-[10px] font-semibold text-[#718272]">(Optional)</span>
+            </label>
+            <input
+              type="date"
+              value={formData.do_not_use_after || ''}
+              onChange={(e) => handleChange('do_not_use_after', e.target.value)}
+              className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold focus:border-[#567d63] focus:outline-none cursor-pointer"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Prescription Envelope Details */}
-      <div className="bg-slate-50 p-3.5 rounded-md border border-slate-200 space-y-3">
-        <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider border-b border-slate-200 pb-2">
-          <FileText className="w-3.5 h-3.5 text-slate-600" />
+      {/* Prescription Details */}
+      <div className="bg-[#f2f6f1] p-5 rounded-[22px] border border-[#e1ebe0] space-y-4">
+        <h3 className="text-xs font-bold text-[#142116] flex items-center gap-2 tracking-tight border-b border-[#e1ebe0] pb-2.5">
+          <FileText className="w-4 h-4 text-[#567d63]" />
           วิธีการรับประทานยา (ฉลากแพทย์ไทย)
         </h3>
 
         {/* Amount per dose */}
-        <div className="bg-white p-2.5 rounded-md border border-slate-200 flex items-center justify-between">
-          <label className="text-xs font-medium text-slate-700">
-            รับประทานครั้งละ <span className="text-red-500">*</span>
+        <div className="bg-white p-3.5 rounded-2xl border border-[#d3ded1] flex items-center justify-between">
+          <label className="text-xs font-bold text-[#142116]">
+            รับประทานครั้งละ <span className="text-rose-600">*</span>
           </label>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <input
               type="number"
               step="0.5"
@@ -248,25 +276,25 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
               required
               value={formData.amount_per_dose || 1}
               onChange={(e) => handleChange('amount_per_dose', parseFloat(e.target.value))}
-              className="w-16 px-2 py-1 rounded bg-slate-100 border border-slate-300 text-slate-900 font-bold text-center text-xs focus:outline-none font-mono"
+              className="w-20 px-3 py-1.5 rounded-full bg-[#f2f6f1] border border-[#d3ded1] text-[#142116] font-bold text-center text-xs focus:outline-none font-mono"
             />
-            <span className="text-xs text-slate-500">เม็ด/แคปซูล</span>
+            <span className="text-xs font-bold text-[#586759]">เม็ด/แคปซูล</span>
           </div>
         </div>
 
         {/* Meal timing */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            การรับประทานกับอาหาร <span className="text-[10px] font-normal text-slate-400 ml-1">(Optional)</span>
+          <label className="block text-xs font-bold text-[#142116] mb-1.5">
+            การรับประทานกับอาหาร <span className="text-[10px] font-semibold text-[#718272] ml-1">(Optional)</span>
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => handleChange('meal_timing', formData.meal_timing === 'BEFORE_MEAL' ? undefined : 'BEFORE_MEAL')}
-              className={`py-1.5 px-3 rounded-md text-xs font-medium border transition-colors ${
+              className={`py-2 px-4 rounded-full text-xs font-bold transition-all ${
                 formData.meal_timing === 'BEFORE_MEAL'
-                  ? 'bg-slate-900 text-white border-slate-900 font-bold'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  ? 'bg-[#172218] text-white'
+                  : 'bg-white text-[#48564a] border border-[#d3ded1] hover:bg-[#eaf1e9]'
               }`}
             >
               ก่อนอาหาร
@@ -274,10 +302,10 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
             <button
               type="button"
               onClick={() => handleChange('meal_timing', formData.meal_timing === 'AFTER_MEAL' ? undefined : 'AFTER_MEAL')}
-              className={`py-1.5 px-3 rounded-md text-xs font-medium border transition-colors ${
+              className={`py-2 px-4 rounded-full text-xs font-bold transition-all ${
                 formData.meal_timing === 'AFTER_MEAL'
-                  ? 'bg-slate-900 text-white border-slate-900 font-bold'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  ? 'bg-[#172218] text-white'
+                  : 'bg-white text-[#48564a] border border-[#d3ded1] hover:bg-[#eaf1e9]'
               }`}
             >
               หลังอาหาร
@@ -285,91 +313,82 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
           </div>
         </div>
 
-        {/* Schedule Mode Selector */}
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-700">
-            ช่วงเวลาการรับประทาน <span className="text-red-500">*</span>
+        {/* Schedule Mode Pill Switcher - Reference Image Toggle Pill Style */}
+        <div className="space-y-3 pt-2">
+          <label className="block text-xs font-bold text-[#142116]">
+            ช่วงเวลาการรับประทาน <span className="text-rose-600">*</span>
           </label>
 
-          {/* Option A: เลือกตามมื้อยา */}
-          <div
-            onClick={switchToPreset}
-            className={`p-3 rounded-md border-2 cursor-pointer transition-colors space-y-2.5 ${
-              isPresetMode ? 'border-slate-900 bg-white' : 'border-slate-200 bg-slate-50 opacity-50'
-            }`}
-          >
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="radio"
-                name="scheduleMode"
-                checked={isPresetMode}
-                onChange={switchToPreset}
-                className="text-slate-900 focus:ring-slate-400"
-              />
-              <span className={`font-semibold ${isPresetMode ? 'text-slate-900' : 'text-slate-500'}`}>
-                เลือกตามมื้อยามาตรฐาน (เช้า / กลางวัน / เย็น / ก่อนนอน)
-              </span>
-            </label>
+          {/* Reference Image Style Green Pill Switcher */}
+          <div className="bg-[#e2f0e3] p-1 rounded-full border border-[#cbe0c9] flex items-center">
+            <button
+              type="button"
+              onClick={switchToPreset}
+              className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                isPresetMode
+                  ? 'bg-[#567d63] text-white border border-[#486a54]'
+                  : 'text-[#2e6840] hover:text-[#1c4d2d] hover:bg-[#d5e7d6]'
+              }`}
+            >
+              <span>มื้อยามาตรฐาน (เช้า/กลางวัน/เย็น/ก่อนนอน)</span>
+            </button>
 
-            <div className={`grid grid-cols-2 sm:grid-cols-4 gap-2 ${isCustomMode ? 'pointer-events-none' : ''}`}>
-              {[
-                { key: 'take_morning', label: 'เช้า' },
-                { key: 'take_noon', label: 'กลางวัน' },
-                { key: 'take_evening', label: 'เย็น' },
-                { key: 'take_bedtime', label: 'ก่อนนอน' },
-              ].map((item) => {
-                const isChecked = !!formData[item.key as keyof Medication];
-                return (
-                  <label
-                    key={item.key}
-                    className={`flex items-center gap-2 p-2 rounded-md border text-xs cursor-pointer transition-colors ${
-                      isPresetMode && isChecked
-                        ? 'bg-slate-200 text-slate-900 font-bold border-slate-400'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={(e) => handleSlotToggle(item.key as keyof Medication, e.target.checked)}
-                      disabled={isCustomMode}
-                      className="rounded border-slate-300 text-slate-900 focus:ring-slate-400"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                );
-              })}
+            <button
+              type="button"
+              onClick={switchToCustom}
+              className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                isCustomMode
+                  ? 'bg-[#567d63] text-white border border-[#486a54]'
+                  : 'text-[#2e6840] hover:text-[#1c4d2d] hover:bg-[#d5e7d6]'
+              }`}
+            >
+              <span>กำหนดเวลาเตือนเองแบบอิสระ</span>
+            </button>
+          </div>
+
+          {/* Option A: Preset Mode Checkboxes */}
+          {isPresetMode && (
+            <div className="bg-white p-4 rounded-2xl border border-[#d3ded1] space-y-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { key: 'take_morning', label: 'เช้า' },
+                  { key: 'take_noon', label: 'กลางวัน' },
+                  { key: 'take_evening', label: 'เย็น' },
+                  { key: 'take_bedtime', label: 'ก่อนนอน' },
+                ].map((item) => {
+                  const isChecked = !!formData[item.key as keyof Medication];
+                  return (
+                    <div
+                      key={item.key}
+                      onClick={() => handleSlotToggle(item.key as keyof Medication, !isChecked)}
+                      className={`flex items-center gap-2 p-2.5 rounded-full border text-xs cursor-pointer transition-all font-bold select-none ${
+                        isChecked
+                          ? 'bg-[#172218] text-white border-[#172218]'
+                          : 'bg-[#f2f6f1] text-[#48564a] border-[#d3ded1] hover:bg-[#eaf1e9]'
+                      }`}
+                    >
+                      <div
+                        className={`w-4 h-4 rounded-full flex items-center justify-center transition-all ${
+                          isChecked ? 'bg-[#567d63] text-white border border-white/30' : 'border border-[#a2b59f] bg-white'
+                        }`}
+                      >
+                        {isChecked && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+                      </div>
+                      <span>{item.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-
-          {/* Option B: กำหนดเวลาเตือนเอง */}
-          <div
-            onClick={switchToCustom}
-            className={`p-3 rounded-md border-2 cursor-pointer transition-colors space-y-2.5 ${
-              isCustomMode ? 'border-slate-900 bg-white' : 'border-slate-200 bg-slate-50 opacity-50'
-            }`}
-          >
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="radio"
-                name="scheduleMode"
-                checked={isCustomMode}
-                onChange={switchToCustom}
-                className="text-slate-900 focus:ring-slate-400"
-              />
-              <span className={`font-semibold ${isCustomMode ? 'text-slate-900' : 'text-slate-500'}`}>
-                กำหนดเวลาเตือนเองแบบอิสระ (เพิ่ม / ลบ เวลาเตือนได้ตามต้องการ)
-              </span>
-            </label>
-          </div>
+          )}
         </div>
 
-        {/* Schedule List Component — Editable with Add and Delete buttons */}
-        <div className="bg-white p-3.5 rounded-md border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-            <div className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-slate-600" />
-              <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+        {/* Schedule List Component */}
+        <div className="bg-white p-4 rounded-2xl border border-[#d3ded1] space-y-3">
+          <div className="flex items-center justify-between border-b border-[#e1ebe0] pb-2.5">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#567d63]" />
+              <span className="text-xs font-bold text-[#142116] tracking-tight">
                 ตารางเวลาเตือนรับประทานยา ({schedules.length} ครั้ง/วัน)
               </span>
             </div>
@@ -378,35 +397,57 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
               <button
                 type="button"
                 onClick={handleAddSchedule}
-                className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center gap-1 transition-colors"
+                className="btn-primary !py-1.5 !px-3.5 !text-xs flex items-center gap-1"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3.5 h-3.5" />
                 เพิ่มเวลาเตือน
               </button>
             )}
           </div>
 
           {schedules.length === 0 ? (
-            <div className="py-4 text-center text-slate-400 italic text-xs">
+            <div className="py-4 text-center text-[#728273] italic text-xs">
               ยังไม่มีเวลาเตือนในระบบ กรุณาติ๊กเลือกมื้อยาด้านบน หรือเลือกโหมดกำหนดเวลาเตือนเอง
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {schedules.map((s, index) => (
                 <div
                   key={index}
-                  className="flex items-center justify-between p-2.5 rounded-md bg-slate-50 border border-slate-200 hover:border-slate-300 transition-colors"
+                  className="flex items-center justify-between p-3 rounded-2xl bg-[#f2f6f1] border border-[#e1ebe0] transition-colors"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200 font-sans">
-                      {s.label}
-                    </span>
-                    <input
-                      type="time"
-                      value={s.scheduled_time}
-                      onChange={(e) => handleTimeChange(index, e.target.value)}
-                      className="bg-slate-900 text-white text-xs font-mono font-bold px-2 py-1 rounded border-0 focus:outline-none focus:ring-1 focus:ring-slate-700 cursor-pointer"
-                    />
+                    {isCustomMode ? (
+                      <input
+                        type="text"
+                        value={s.label || ''}
+                        onChange={(e) => handleLabelChange(index, e.target.value)}
+                        placeholder="ชื่อมื้อ..."
+                        className="w-28 text-xs font-bold text-[#142116] bg-white px-3 py-1.5 rounded-full border border-[#d3ded1] focus:border-[#567d63] focus:outline-none"
+                      />
+                    ) : (
+                      <div className="w-28 text-xs font-bold text-[#142116] bg-white px-3 py-1.5 rounded-full border border-[#d3ded1] flex items-center justify-center text-center select-none">
+                        {s.label}
+                      </div>
+                    )}
+
+                    <div className="relative inline-flex items-center">
+                      <div className="bg-[#172218] hover:bg-[#0d150e] text-white text-xs font-mono font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer select-none">
+                        <span>{formatThaiTime(s.scheduled_time)}</span>
+                        <Clock className="w-3.5 h-3.5 text-[#567d63]" />
+                      </div>
+                      <input
+                        type="time"
+                        value={s.scheduled_time}
+                        onChange={(e) => handleTimeChange(index, e.target.value)}
+                        onClick={(e) => {
+                          try {
+                            (e.target as any).showPicker?.();
+                          } catch (err) {}
+                        }}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                      />
+                    </div>
                   </div>
 
                   {isCustomMode && (
@@ -414,9 +455,9 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
                       type="button"
                       onClick={() => handleRemoveSchedule(index)}
                       title="ลบเวลาเตือนนี้"
-                      className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                      className="btn-circle !w-8 !h-8 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -426,71 +467,31 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
         </div>
       </div>
 
-      {/* Warnings & Advice */}
-      <div className="bg-slate-50 p-3.5 rounded-md border border-slate-200 space-y-2">
-        <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
-          <AlertCircle className="w-3.5 h-3.5 text-slate-600" />
-          คำแนะนำและข้อควรระวังพิเศษ <span className="text-[10px] font-normal text-slate-400 font-sans normal-case ml-1">(Optional)</span>
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          {[
-            { key: 'take_immediately_after', label: 'ทานหลังอาหารทันที' },
-            { key: 'before_meal_30_60_min', label: 'ก่อนอาหาร 30 - 60 นาที' },
-            { key: 'take_until_finished', label: 'ทานติดต่อกันทุกวันจนยาหมด' },
-            { key: 'drink_plenty_water', label: 'ดื่มน้ำตามมากๆ' },
-            { key: 'causes_drowsiness', label: 'ทานแล้วอาจง่วงซึม หลีกเลี่ยงการขับรถ' },
-            { key: 'avoid_milk_antacids', label: 'ห้ามทานร่วมกับนมและยาลดกรด' },
-            { key: 'take_as_needed', label: 'ใช้ยานี้เมื่อมีอาการ (PRN)' },
-          ].map((item) => (
-            <label
-              key={item.key}
-              className={`flex items-start gap-2 p-2 rounded-md border text-xs cursor-pointer ${
-                formData[item.key as keyof Medication]
-                  ? 'bg-slate-200 text-slate-900 font-bold border-slate-400'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={!!formData[item.key as keyof Medication]}
-                onChange={(e) => handleChange(item.key as keyof Medication, e.target.checked)}
-                className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
-              />
-              <span className="leading-tight">{item.label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Expiry Date */}
-      <div className="bg-slate-50 p-3 rounded-md border border-slate-200 space-y-1">
-        <label className="block text-xs font-bold text-slate-700 flex items-center gap-1 uppercase tracking-wider">
-          <Calendar className="w-3.5 h-3.5 text-slate-500" />
-          วันหมดอายุ <span className="text-[10px] font-normal text-slate-400 font-sans normal-case ml-1">(Optional)</span>
-        </label>
-        <input
-          type="date"
-          value={formData.do_not_use_after || ''}
-          onChange={(e) => handleChange('do_not_use_after', e.target.value)}
-          className="w-full px-3 py-1.5 rounded-md bg-white border border-slate-300 text-slate-900 text-xs focus:outline-none"
-        />
-      </div>
-
-      {/* Buttons */}
-      <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+      {/* Form Action Buttons */}
+      <div className="flex items-center justify-end gap-3 pt-2">
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 rounded-md bg-slate-100 text-slate-700 font-medium text-xs hover:bg-slate-200 transition-colors"
+          className="btn-secondary !py-2.5 !px-6"
         >
           ยกเลิก
         </button>
         <button
           type="submit"
           disabled={loading}
-          className="px-5 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors"
+          className="btn-primary !py-2.5 !px-6 flex items-center gap-2 disabled:opacity-60"
         >
-          {loading ? 'กำลังบันทึก...' : initialData ? 'บันทึกการแก้ไข' : 'เพิ่มข้อมูลยาใหม่'}
+          {loading ? (
+            <>
+              <RefreshCw className="w-4 h-4 animate-spin text-white" />
+              <span>กำลังบันทึกข้อมูล...</span>
+            </>
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>บันทึกข้อมูลยา</span>
+            </>
+          )}
         </button>
       </div>
     </form>

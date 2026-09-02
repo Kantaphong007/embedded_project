@@ -3,6 +3,10 @@ import { Type } from 'class-transformer';
 
 class ScheduleItemDto {
   @IsString()
+  @IsOptional()
+  label?: string;
+
+  @IsString()
   scheduled_time: string;
 
   @IsString()

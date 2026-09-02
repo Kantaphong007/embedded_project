@@ -30,6 +30,7 @@ export class MedicationsService {
     // Build nested schedule create data from DTO and sort chronologically by scheduled_time
     const scheduleData = (dto.schedules || [])
       .map((s) => ({
+        label: s.label || null,
         scheduled_time: s.scheduled_time,
         days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
       }))
@@ -75,6 +76,7 @@ export class MedicationsService {
 
     const scheduleData = (dto.schedules || [])
       .map((s) => ({
+        label: s.label || null,
         scheduled_time: s.scheduled_time,
         days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
       }))

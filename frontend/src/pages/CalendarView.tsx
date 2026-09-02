@@ -1,9 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { clientApi } from '../api/client';
 import { IntakeLog, Medication } from '../types';
+import { formatThaiTimestamp } from '../utils/formatTime';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { CustomSelect } from '../components/CustomSelect';
 import { EmptyState } from '../components/EmptyState';
-import { Calendar as CalendarIcon, Filter, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
+import { 
+  Calendar as CalendarIcon, 
+  Filter, 
+  ChevronLeft, 
+  ChevronRight, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  Info,
+  CalendarDays,
+  Activity,
+  Award
+} from 'lucide-react';
 
 export const CalendarView: React.FC = () => {
   const [intakeLogs, setIntakeLogs] = useState<IntakeLog[]>([]);
@@ -11,8 +25,10 @@ export const CalendarView: React.FC = () => {
   const [selectedMedId, setSelectedMedId] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDayLogs, setSelectedDayLogs] = useState<IntakeLog[] | null>(null);
-  const [selectedDayNumber, setSelectedDayNumber] = useState<number | null>(null);
+  
+  // Selected date state (default to today)
+  const today = new Date();
+  const [selectedDate, setSelectedDate] = useState<Date>(today);
 
   useEffect(() => {
     const load = async () => {
@@ -48,183 +64,253 @@ export const CalendarView: React.FC = () => {
 
   const handlePrevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
   const handleNextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
+  const handleJumpToToday = () => {
+    const now = new Date();
+    setCurrentDate(now);
+    setSelectedDate(now);
+  };
+
+  // Month-level Intake Metrics
+  const monthLogs = filteredLogs.filter((l) => {
+    const logDate = new Date(l.timestamp);
+    return logDate.getFullYear() === year && logDate.getMonth() === month;
+  });
+
+  const totalMonthDispensed = monthLogs.filter((l) => l.status === 'DISPENSED').length;
+  const totalMonthMissed = monthLogs.filter((l) => l.status === 'MISSED').length;
+  const totalMonthTotal = totalMonthDispensed + totalMonthMissed;
+  const complianceRate = totalMonthTotal > 0 ? Math.round((totalMonthDispensed / totalMonthTotal) * 100) : 100;
+
+  // Logs for currently selected date
+  const selectedDayLogs = filteredLogs.filter((l) => {
+    const logDate = new Date(l.timestamp);
+    return (
+      logDate.getFullYear() === selectedDate.getFullYear() &&
+      logDate.getMonth() === selectedDate.getMonth() &&
+      logDate.getDate() === selectedDate.getDate()
+    );
+  });
 
   return (
-    <div className="space-y-5">
-      {/* Calendar Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#e8e8ed]">
-        <div>
-          <h1 className="text-xl font-bold text-[#1d1d1f] tracking-tight">
-            ปฏิทินบันทึกประวัติการทานยา
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            เลือกดูประวัติการรับประทานยาจำแนกตามวันและชนิดยา
-          </p>
-        </div>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="pb-2 border-b border-[#d5ded3]">
+        <h1 className="text-2xl font-bold text-[#142116] tracking-tight flex items-center gap-2">
+          <CalendarDays className="w-6 h-6 text-[#567d63]" />
+          ปฏิทินบันทึกประวัติการทานยา (Dispensary Calendar)
+        </h1>
+        <p className="text-xs text-[#586759] mt-0.5">
+          ติดตามประวัติการทานยาในแต่ละวัน ดูสถิติวินัยการทานยา และตรวจสอบรายการยาทุกมื้อ
+        </p>
+      </div>
 
-        {/* Filter Dropdown */}
-        <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-[#e8e8ed]">
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <select
-            value={selectedMedId}
-            onChange={(e) => setSelectedMedId(e.target.value)}
-            className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+      {/* Control Bar Panel (Month Nav + Filter) */}
+      <div className="sage-panel p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+        {/* Month Navigator */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handlePrevMonth}
+            className="btn-circle !w-9 !h-9"
+            title="เดือนก่อนหน้า"
           >
-            <option value="ALL">รายการยา ทั้งหมด</option>
-            {medications.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+            <ChevronLeft className="w-4 h-4 text-[#142116]" />
+          </button>
+          <span className="text-base font-bold text-[#142116] tracking-tight font-mono px-2">
+            {monthNames[month]} {year + 543}
+          </span>
+          <button
+            onClick={handleNextMonth}
+            className="btn-circle !w-9 !h-9"
+            title="เดือนถัดไป"
+          >
+            <ChevronRight className="w-4 h-4 text-[#142116]" />
+          </button>
+        </div>
+
+        {/* Month Stats Badges */}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+          <span className="sage-badge flex items-center gap-1.5 font-mono">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#567d63]" />
+            ทานแล้ว {totalMonthDispensed} ครั้ง
+          </span>
+          <span className="px-3 py-1 rounded-full bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca] flex items-center gap-1.5 font-mono">
+            <XCircle className="w-3.5 h-3.5 text-rose-600" />
+            ข้าม {totalMonthMissed} ครั้ง
+          </span>
+        </div>
+
+        {/* Medication Filter */}
+        <div className="w-full sm:w-56">
+          <CustomSelect
+            value={selectedMedId}
+            onChange={setSelectedMedId}
+            icon={Filter}
+            options={[
+              { value: 'ALL', label: 'รายการยา ทั้งหมด' },
+              ...medications.map((m) => ({
+                value: m.id,
+                label: m.name,
+              })),
+            ]}
+          />
         </div>
       </div>
 
-      {/* Month Navigator */}
-      <div className="min-card p-3 rounded-2xl flex items-center justify-between">
-        <button
-          onClick={handlePrevMonth}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-[#1d1d1f] hover:bg-slate-100 transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <span className="text-sm font-bold text-[#1d1d1f]">
-          {monthNames[month]} {year + 543}
-        </span>
-        <button
-          onClick={handleNextMonth}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-[#1d1d1f] hover:bg-slate-100 transition-colors"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Calendar Grid */}
-      <div className="min-card p-5 rounded-2xl space-y-3">
-        {/* Days of Week Header */}
-        <div className="grid grid-cols-7 text-center font-semibold text-xs text-slate-400 pb-2 border-b border-[#e8e8ed]">
-          <div className="text-rose-500">อา.</div>
-          <div>จ.</div>
-          <div>อ.</div>
-          <div>พ.</div>
-          <div>พฤ.</div>
-          <div>ศ.</div>
-          <div className="text-emerald-600">ส.</div>
-        </div>
-
-        {loading ? (
-          <LoadingSkeleton type="calendar" />
-        ) : (
-          <div className="grid grid-cols-7 gap-2">
-            {/* Empty Padding */}
-            {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-              <div key={`empty-${i}`} className="h-20 p-2 bg-slate-50/50 rounded-xl" />
-            ))}
-
-            {/* Month Days */}
-            {Array.from({ length: daysInMonth }).map((_, i) => {
-              const dayNum = i + 1;
-              const thisDate = new Date(year, month, dayNum);
-              const isToday = thisDate.toDateString() === new Date().toDateString();
-
-              const dayLogs = filteredLogs.filter((l) => {
-                const logDate = new Date(l.timestamp);
-                return (
-                  logDate.getFullYear() === year &&
-                  logDate.getMonth() === month &&
-                  logDate.getDate() === dayNum
-                );
-              });
-
-              const isSelected = selectedDayNumber === dayNum;
-
-              return (
-                <div
-                  key={dayNum}
-                  onClick={() => {
-                    setSelectedDayNumber(dayNum);
-                    setSelectedDayLogs(dayLogs);
-                  }}
-                  className={`h-20 p-2 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                    isSelected
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                      : isToday
-                      ? 'bg-emerald-50/50 border-emerald-300'
-                      : 'bg-white border-[#e8e8ed] hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold ${isSelected ? 'text-white' : isToday ? 'text-emerald-700' : 'text-slate-700'}`}>
-                      {dayNum}
-                    </span>
-                    {isToday && (
-                      <span className={`text-[9px] px-1 py-0.2 rounded font-semibold ${isSelected ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-                        วันนี้
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Log Dots Indicator */}
-                  <div className="flex items-center gap-1 flex-wrap">
-                    {dayLogs.map((log) => (
-                      <span
-                        key={log.id}
-                        className={`w-2 h-2 rounded-full ${
-                          log.status === 'DISPENSED' ? 'bg-emerald-500' : 'bg-rose-500'
-                        }`}
-                        title={`${log.medication?.name}: ${log.status}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Selected Day Log Panel */}
-      {selectedDayNumber && selectedDayLogs && (
-        <div className="min-card p-4 rounded-2xl space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-[#1d1d1f]">
-              ประวัติการทานยาวันที่ {selectedDayNumber} {monthNames[month]} {year + 543}
-            </h3>
-            <button
-              onClick={() => {
-                setSelectedDayNumber(null);
-                setSelectedDayLogs(null);
-              }}
-              className="text-xs text-slate-400 hover:text-slate-700"
-            >
-              ปิด
-            </button>
-          </div>
-
-          {selectedDayLogs.length === 0 ? (
-            <p className="text-xs text-slate-400">ไม่มีประวัติการทานยาในวันนี้</p>
-          ) : (
-            <div className="space-y-1.5 pt-1">
-              {selectedDayLogs.map((log) => (
-                <div key={log.id} className="p-2 rounded-lg bg-slate-50 border border-[#e8e8ed] flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-800">{log.medication?.name || 'ยา'}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 ${
-                      log.status === 'DISPENSED' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                    }`}>
-                      {log.status === 'DISPENSED' ? <Check className="w-3 h-3 text-emerald-600" /> : <X className="w-3 h-3 text-rose-600" />}
-                      {log.status === 'DISPENSED' ? 'ทานสำเร็จ' : 'ข้ามเวลา'}
-                    </span>
-                  </div>
-                </div>
-              ))}
+      {/* Main Workspace 2-Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Left Column (2 Cols): Interactive Calendar Grid */}
+        <div className="lg:col-span-2 space-y-4">
+          <div className="sage-panel p-3 sm:p-6 space-y-3 sm:space-y-4">
+            {/* Days of Week Header */}
+            <div className="grid grid-cols-7 text-center font-bold text-[11px] sm:text-xs text-[#586759] pb-2 sm:pb-3 border-b border-[#e1ebe0]">
+              <div className="text-rose-600">อา.</div>
+              <div>จ.</div>
+              <div>อ.</div>
+              <div>พ.</div>
+              <div>พฤ.</div>
+              <div>ศ.</div>
+              <div className="text-[#567d63]">ส.</div>
             </div>
-          )}
+
+            {loading ? (
+              <LoadingSkeleton type="calendar" />
+            ) : (
+              <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
+                {/* Empty Padding Cells */}
+                {Array.from({ length: firstDayOfWeek }).map((_, i) => (
+                  <div key={`empty-${i}`} className="h-14 sm:h-16 p-1 bg-[#f4f7f3]/40 rounded-xl sm:rounded-2xl border border-transparent" />
+                ))}
+
+                {/* Month Days */}
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const dayNum = i + 1;
+                  const thisDate = new Date(year, month, dayNum);
+                  const isToday = thisDate.toDateString() === today.toDateString();
+                  const isSelected = thisDate.toDateString() === selectedDate.toDateString();
+
+                  const dayLogs = filteredLogs.filter((l) => {
+                    const logDate = new Date(l.timestamp);
+                    return (
+                      logDate.getFullYear() === year &&
+                      logDate.getMonth() === month &&
+                      logDate.getDate() === dayNum
+                    );
+                  });
+
+                  const dispensedCount = dayLogs.filter((l) => l.status === 'DISPENSED').length;
+                  const missedCount = dayLogs.filter((l) => l.status === 'MISSED').length;
+
+                  return (
+                    <div
+                      key={dayNum}
+                      onClick={() => setSelectedDate(thisDate)}
+                      className={`h-14 sm:h-16 p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer flex flex-col justify-between select-none ${
+                        isSelected
+                          ? 'bg-[#567d63] text-white border-[#486a54] shadow-md scale-[1.02]'
+                          : isToday
+                          ? 'bg-[#e2f0e3] border-[#b4c7b0] hover:bg-[#d8ebd9]'
+                          : 'bg-white border-[#e1ebe0] hover:border-[#b4c7b0] hover:bg-[#f8faf7]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className={`text-[11px] sm:text-xs font-bold font-mono ${
+                          isSelected ? 'text-white' : isToday ? 'text-[#1e6135]' : 'text-[#142116]'
+                        }`}>
+                          {dayNum}
+                        </span>
+                        {isToday && (
+                          <span className={`hidden sm:inline-block text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+                            isSelected ? 'bg-white text-[#1f5c35]' : 'bg-[#567d63] text-white'
+                          }`}>
+                            วันนี้
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Log Status Dots Only */}
+                      <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap mt-auto">
+                        {dayLogs.map((log) => (
+                          <span
+                            key={log.id}
+                            className={`w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full transition-transform hover:scale-125 ${
+                              log.status === 'DISPENSED'
+                                ? isSelected
+                                  ? 'bg-white'
+                                  : 'bg-[#2bb36d]'
+                                : isSelected
+                                ? 'bg-[#ffb0b0]'
+                                : 'bg-rose-500'
+                            }`}
+                            title={`${log.medication?.name || 'รายการยา'}: ${log.status === 'DISPENSED' ? 'ทานสำเร็จ' : 'ข้ามเวลา'}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+
+        {/* Right Column (1 Col): Selected Day Inspector Panel */}
+        <div className="space-y-6">
+          <div className="sage-panel p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e1ebe0] pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#142116] tracking-tight">
+                  {selectedDate.toDateString() === today.toDateString()
+                    ? 'วันนี้'
+                    : `${selectedDate.getDate()} ${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear() + 543}`}
+                </h3>
+              </div>
+              <div className="btn-circle !w-9 !h-9 !bg-[#e1eee0]">
+                <Activity className="w-4 h-4 text-[#1f5c35]" />
+              </div>
+            </div>
+
+            {loading ? (
+              <LoadingSkeleton type="list" count={2} />
+            ) : selectedDayLogs.length === 0 ? (
+              <div className="py-8 text-center space-y-2">
+                <Info className="w-8 h-8 text-[#728273] mx-auto opacity-60" />
+                <p className="text-xs text-[#728273] italic">
+                  ไม่มีประวัติการทานยาในวันที่ {selectedDate.getDate()} {monthNames[selectedDate.getMonth()]}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {selectedDayLogs.map((log) => (
+                  <div key={log.id} className="p-3.5 rounded-2xl bg-[#f2f6f1] border border-[#e1ebe0] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-[#142116]">{log.medication?.name || 'รายการยา'}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono ${
+                        log.status === 'DISPENSED'
+                          ? 'bg-[#e1eee0] text-[#1f5c35] border border-[#c6dfc3]'
+                          : 'bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca]'
+                      }`}>
+                        {log.status === 'DISPENSED' ? 'DISPENSED' : 'MISSED'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-[#586759]">
+                      <span className="flex items-center gap-1 font-mono">
+                        <Clock className="w-3 h-3 text-[#567d63]" />
+                        {formatThaiTimestamp(log.timestamp)}
+                      </span>
+                      {log.medication?.amount_per_dose && (
+                        <span>ครั้งละ {log.medication.amount_per_dose} เม็ด</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 };

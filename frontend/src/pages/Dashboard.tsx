@@ -5,6 +5,7 @@ import { StatCard } from '../components/StatCard';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { EmptyState } from '../components/EmptyState';
 import { CompartmentBox } from '../components/CompartmentBox';
+import { formatThaiTime, formatThaiTimestamp } from '../utils/formatTime';
 import { 
   Pill, 
   CheckCircle2, 
@@ -18,7 +19,8 @@ import {
   Activity,
   FileText,
   Box,
-  AlertCircle
+  ArrowRight,
+  ChevronRight
 } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
@@ -104,23 +106,25 @@ export const Dashboard: React.FC = () => {
   ).length;
 
   return (
-    <div className="space-y-6">
-      {/* Swiss Precision Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+    <div className="space-[#142116] space-y-6">
+      {/* Precision Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#d5ded3]">
         <div>
-          <div className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">
-            Swiss Clinical Registry / {new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          <div className="flex items-center gap-2">
+            <span className="sage-badge font-mono">
+              {new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            </span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
+          <h1 className="text-2xl font-bold text-[#142116] tracking-tight mt-1">
             ระบบบริหารการทานยาและกล่องยาอัจฉริยะ 3 ช่อง
           </h1>
         </div>
         <button
           onClick={fetchData}
           disabled={loading}
-          className="self-start sm:self-auto px-3 py-1.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors shadow-2xs"
+          className="btn-secondary !py-2 !px-4 text-xs flex items-center gap-2 self-start sm:self-auto"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-slate-900' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#567d63]' : ''}`} />
           <span>Sync Data</span>
         </button>
       </div>
@@ -167,15 +171,15 @@ export const Dashboard: React.FC = () => {
         
         {/* Left (2 Cols): Active Daily Medication Schedule & Dispense Flow */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="swiss-panel rounded-md p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+          <div className="sage-panel p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e1ebe0] pb-3">
               <div>
-                <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-slate-600" />
+                <h2 className="text-sm font-bold text-[#142116] tracking-tight flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#567d63]" />
                   ตารางเวลาจ่ายยาประจำวัน (เฉพาะยาที่ Active ในกล่อง)
                 </h2>
               </div>
-              <span className="text-[10px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+              <span className="sage-badge">
                 {activeMedications.length} ACTIVE MEDS
               </span>
             </div>
@@ -189,7 +193,7 @@ export const Dashboard: React.FC = () => {
                 icon={Box}
               />
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-[#e5eae3]">
                 {activeMedications.map((med) => {
                   const isDone = intakeLogs.some(
                     (l) => l.medication_id === med.id && l.status === 'DISPENSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
@@ -197,57 +201,66 @@ export const Dashboard: React.FC = () => {
                   const cmp = compartments.find((c) => c.medication_id === med.id);
 
                   return (
-                    <div key={med.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-1">
+                    <div key={med.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1.5">
                         <div className="flex items-center gap-2">
                           {cmp && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[9px] font-bold">
-                              SLOT #{cmp.slot_number}
+                            <span className="btn-dark !py-0.5 !px-2.5 !text-[10px]">
+                              MODULE #{cmp.slot_number}
                             </span>
                           )}
-                          <span className="font-bold text-xs text-slate-900">{med.name}</span>
+                          <span className="font-bold text-sm text-[#142116]">{med.name}</span>
                           {med.meal_timing && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#e2f0e3] text-[#1e6135] text-[11px] font-bold">
                               {med.meal_timing === 'BEFORE_MEAL' ? 'ก่อนอาหาร' : 'หลังอาหาร'}
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-3">
+                        <div className="text-xs text-[#586759] flex flex-wrap items-center gap-3">
                           <span>รับประทานครั้งละ {med.amount_per_dose || 1} เม็ด</span>
                           {med.schedules && med.schedules.length > 0 && (
-                            <span className="font-mono text-[10px] text-slate-600 font-bold">
-                              เวลา: {med.schedules.map((s) => s.scheduled_time).join(', ')}
+                            <span className="font-mono text-xs text-[#142116] font-bold">
+                              เวลา: {med.schedules.map((s) => formatThaiTime(s.scheduled_time)).join(', ')}
                             </span>
                           )}
                         </div>
                         {med.causes_drowsiness && (
-                          <div className="text-[10px] text-amber-700 flex items-center gap-1 font-medium">
-                            <AlertTriangle className="w-3 h-3 text-amber-600" />
+                          <div className="text-xs text-[#92400e] flex items-center gap-1.5 font-semibold bg-[#fffbeb] px-2.5 py-1 rounded-full border border-[#fef3c7] self-start">
+                            <AlertTriangle className="w-3.5 h-3.5 text-[#d97706]" />
                             ทานแล้วอาจง่วงซึม หลีกเลี่ยงการขับรถ
                           </div>
                         )}
                       </div>
 
-                      <div>
+                      <div className="shrink-0">
                         {isDone ? (
-                          <div className="px-3 py-1 rounded-md bg-emerald-50 text-emerald-800 text-[11px] font-bold border border-emerald-200 flex items-center gap-1">
-                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <div className="px-4 py-2 rounded-full bg-[#e1eee0] text-[#1f5c35] text-xs font-bold border border-[#c6dfc3] flex items-center gap-1.5">
+                            <Check className="w-4 h-4 text-[#567d63]" />
                             ทานแล้ววันนี้
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <button
                               onClick={() => handleDispenseNow(med)}
                               disabled={actionLoading === med.id}
-                              className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 transition-colors"
+                              className="btn-primary !py-2 !px-4 !text-xs flex items-center gap-1.5 disabled:opacity-60"
                             >
-                              <Check className="w-3.5 h-3.5" />
-                              กดทานยา
+                              {actionLoading === med.id ? (
+                                <>
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" />
+                                  <span>กำลังบันทึก...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="w-4 h-4" />
+                                  <span>กดทานยา</span>
+                                </>
+                              )}
                             </button>
                             <button
                               onClick={() => handleMarkMissed(med)}
                               disabled={actionLoading === med.id}
-                              className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium transition-colors"
+                              className="btn-secondary !py-2 !px-3 !text-xs disabled:opacity-60"
                             >
                               ข้าม
                             </button>
@@ -264,37 +277,37 @@ export const Dashboard: React.FC = () => {
 
         {/* Right (1 Col): Dispensary Activity Log */}
         <div className="space-y-6">
-          <div className="swiss-panel rounded-md p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                <Activity className="w-4 h-4 text-slate-600" />
-                ประวัติการรับประทานยา (Activity Log)
+          <div className="sage-panel p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e1ebe0] pb-3">
+              <h2 className="text-sm font-bold text-[#142116] tracking-tight flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#567d63]" />
+                ประวัติการทานยา (Activity Log)
               </h2>
-              <span className="text-[10px] font-mono text-slate-400">REALTIME</span>
+              <span className="sage-badge font-mono">REALTIME</span>
             </div>
 
             {loading ? (
               <LoadingSkeleton type="card" count={3} />
             ) : intakeLogs.length === 0 ? (
-              <div className="text-center py-6 text-slate-400 text-xs italic">
+              <div className="text-center py-6 text-[#728273] text-xs italic">
                 ยังไม่มีบันทึกประวัติการทานยาในระบบ
               </div>
             ) : (
-              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
                 {intakeLogs.slice(0, 10).map((log) => {
                   const logMedName = log.medication?.name || 'รายการยา';
                   return (
-                    <div key={log.id} className="p-2.5 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                    <div key={log.id} className="p-3 rounded-2xl bg-[#f2f6f1] border border-[#e1ebe0] flex items-center justify-between text-xs">
                       <div>
-                        <div className="font-bold text-slate-900">{logMedName}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          {new Date(log.timestamp).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.
+                        <div className="font-bold text-[#142116]">{logMedName}</div>
+                        <div className="text-[11px] text-[#586759] font-mono mt-0.5">
+                          {formatThaiTimestamp(log.timestamp)}
                         </div>
                       </div>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded font-mono ${
+                      <span className={`text-[10px] font-bold px-3 py-1 rounded-full font-mono ${
                         log.status === 'DISPENSED'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-rose-100 text-rose-800'
+                          ? 'bg-[#e1eee0] text-[#1f5c35] border border-[#c6dfc3]'
+                          : 'bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca]'
                       }`}>
                         {log.status}
                       </span>
