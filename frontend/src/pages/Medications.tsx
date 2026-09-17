@@ -5,6 +5,7 @@ import { formatThaiTime } from '../utils/formatTime';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MedicationForm } from '../components/MedicationForm';
+import { MedicationDetailModal } from '../components/MedicationDetailModal';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { EmptyState } from '../components/EmptyState';
 import { 
@@ -17,7 +18,8 @@ import {
   SearchX,
   Inbox,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Info
 } from 'lucide-react';
 
 export const Medications: React.FC = () => {
@@ -27,6 +29,7 @@ export const Medications: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMed, setEditingMed] = useState<Medication | null>(null);
   const [confirmDeleteMed, setConfirmDeleteMed] = useState<{ id: string; name: string } | null>(null);
+  const [viewingMed, setViewingMed] = useState<Medication | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchMeds = async () => {
@@ -120,7 +123,7 @@ export const Medications: React.FC = () => {
           />
         </div>
         <div className="text-xs font-bold text-[#586759] self-end sm:self-center font-mono">
-          TOTAL: {filteredMeds.length} ITEMS
+          รวมทั้งหมด: {filteredMeds.length} รายการ
         </div>
       </div>
 
@@ -139,10 +142,11 @@ export const Medications: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-[#f2f6f1] border-b border-[#e1ebe0] text-[#586759] font-bold tracking-tight">
-                  <th className="py-3.5 px-5">MEDICATION NAME</th>
-                  <th className="py-3.5 px-5">INTAKE METHOD</th>
-                  <th className="py-3.5 px-5">LABEL INSTRUCTIONS</th>
-                  <th className="py-3.5 px-5 text-right">ACTION</th>
+                  <th className="py-3.5 px-5">ชื่อรายการยา</th>
+                  <th className="py-3.5 px-5">สถานะ</th>
+                  <th className="py-3.5 px-5">ขนาดและเวลารับประทาน</th>
+                  <th className="py-3.5 px-5">คำแนะนำบนฉลากยา</th>
+                  <th className="py-3.5 px-5 text-right">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e5eae3]">
@@ -150,20 +154,57 @@ export const Medications: React.FC = () => {
                   <tr key={med.id} className="hover:bg-[#f8faf7] transition-colors">
                     {/* Name */}
                     <td className="py-4 px-5">
-                      <div className="flex items-center gap-2">
-                        <div className="font-bold text-[#142116] text-xs">{med.name}</div>
-                        {med.compartment ? (
-                          <span className="sage-badge flex items-center gap-1 text-[10px]">
+                      <div className="flex items-center gap-3">
+                        {med.image_url ? (
+                          <img
+                            src={med.image_url}
+                            alt={med.name}
+                            onClick={() => setViewingMed(med)}
+                            className="w-10 h-10 rounded-xl object-cover border border-[#d3ded1] cursor-pointer hover:opacity-90 transition-opacity shrink-0 shadow-2xs"
+                          />
+                        ) : (
+                          <div
+                            onClick={() => setViewingMed(med)}
+                            className="w-10 h-10 rounded-xl bg-[#e2f0e3] border border-[#c6dfc3] flex items-center justify-center text-[#567d63] cursor-pointer shrink-0"
+                          >
+                            <Pill className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div>
+                          <div
+                            onClick={() => setViewingMed(med)}
+                            className="font-bold text-[#142116] text-xs hover:text-[#567d63] cursor-pointer transition-colors"
+                            title="คลิกเพื่อดูรายละเอียด"
+                          >
+                            {med.name}
+                          </div>
+                          {med.description && (
+                            <div className="text-[11px] text-[#586759] mt-0.5">{med.description}</div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Status */}
+                    <td className="py-4 px-5">
+                      {med.compartment ? (
+                        med.compartment.is_active !== false ? (
+                          <span className="sage-badge flex items-center gap-1.5 text-[10px] whitespace-nowrap">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#567d63]"></span>
-                            MODULE #{med.compartment.slot_number} (Active)
+                            <span>ช่องที่ #{med.compartment.slot_number} (กำลังใช้งาน)</span>
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold text-[#728273] bg-[#f0f4ef] px-2.5 py-0.5 rounded-full border border-[#dce5db]">
-                            อยู่ในคลัง
+                          <span className="text-[10px] font-bold text-[#64748b] bg-[#f1f5f9] border border-[#cbd5e1] px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#94a3b8]"></span>
+                            <span>ช่องที่ #{med.compartment.slot_number} (ปิดการจ่ายยา)</span>
                           </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-[#586759] mt-0.5">{med.description || 'ไม่มีรายละเอียดเพิ่มเติม'}</div>
+                        )
+                      ) : (
+                        <span className="text-[10px] font-bold text-[#728273] bg-[#f0f4ef] px-2.5 py-1 rounded-full border border-[#dce5db] inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#728273]"></span>
+                          <span>อยู่ในคลัง</span>
+                        </span>
+                      )}
                     </td>
 
                     {/* Amount & Intake */}
@@ -214,6 +255,13 @@ export const Medications: React.FC = () => {
                     <td className="py-4 px-5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
+                          onClick={() => setViewingMed(med)}
+                          className="btn-circle !w-8 !h-8 hover:bg-[#e2f0e3] hover:border-[#b4c7b0]"
+                          title="ดูรายละเอียดฉลากยา"
+                        >
+                          <Info className="w-3.5 h-3.5 text-[#567d63]" />
+                        </button>
+                        <button
                           onClick={() => handleOpenEditModal(med)}
                           className="btn-circle !w-8 !h-8"
                           title="แก้ไข"
@@ -237,7 +285,7 @@ export const Medications: React.FC = () => {
         </div>
       )}
 
-      {/* Modal */}
+      {/* Add / Edit Form Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
@@ -249,6 +297,15 @@ export const Medications: React.FC = () => {
           onCancel={() => setIsModalOpen(false)}
         />
       </Modal>
+
+      {/* Medication Detail Inspector Modal */}
+      <MedicationDetailModal
+        medication={viewingMed}
+        isOpen={!!viewingMed}
+        onClose={() => setViewingMed(null)}
+        onRefresh={fetchMeds}
+        onEdit={handleOpenEditModal}
+      />
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog

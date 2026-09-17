@@ -131,7 +131,7 @@ export const CalendarView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
           <span className="sage-badge flex items-center gap-1.5 font-mono">
             <CheckCircle2 className="w-3.5 h-3.5 text-[#567d63]" />
-            ทานแล้ว {totalMonthDispensed} ครั้ง
+            จ่ายยาแล้ว {totalMonthDispensed} ครั้ง
           </span>
           <span className="px-3 py-1 rounded-full bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca] flex items-center gap-1.5 font-mono">
             <XCircle className="w-3.5 h-3.5 text-rose-600" />
@@ -285,12 +285,18 @@ export const CalendarView: React.FC = () => {
                   <div key={log.id} className="p-3.5 rounded-2xl bg-[#f2f6f1] border border-[#e1ebe0] space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-[#142116]">{log.medication?.name || 'รายการยา'}</span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono ${
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono flex items-center gap-1 ${
                         log.status === 'DISPENSED'
                           ? 'bg-[#e1eee0] text-[#1f5c35] border border-[#c6dfc3]'
+                          : log.status === 'DISPENSING'
+                          ? 'bg-[#fff6e5] text-[#8a5d14] border border-[#f7e0b5] animate-pulse'
                           : 'bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca]'
                       }`}>
-                        {log.status === 'DISPENSED' ? 'DISPENSED' : 'MISSED'}
+                        {log.status === 'DISPENSED'
+                          ? 'จ่ายยาสำเร็จ'
+                          : log.status === 'DISPENSING'
+                          ? 'กำลังจ่ายยา...'
+                          : 'ข้าม'}
                       </span>
                     </div>
 

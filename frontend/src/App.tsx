@@ -5,6 +5,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './pages/Dashboard';
 import { CalendarView } from './pages/CalendarView';
+import { ScheduleTable } from './pages/ScheduleTable';
 import { Medications } from './pages/Medications';
 import { Devices } from './pages/Devices';
 import { LoginPage } from './pages/LoginPage';
@@ -28,6 +29,7 @@ export const App: React.FC = () => {
                   <main className="flex-1 lg:pl-64 pt-20 lg:pt-8 px-4 sm:px-6 lg:px-8 pb-12 max-w-7xl mx-auto w-full transition-all">
                     <Routes>
                       <Route path="/" element={<Dashboard />} />
+                      <Route path="/schedule" element={<ScheduleTable />} />
                       <Route path="/calendar" element={<CalendarView />} />
                       <Route path="/medications" element={<Medications />} />
                       <Route path="/devices" element={<Devices />} />

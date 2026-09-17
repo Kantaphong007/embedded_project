@@ -30,8 +30,8 @@ export const Devices: React.FC = () => {
   const [logStatus, setLogStatus] = useState('DISPENSED');
   const [logSuccess, setLogSuccess] = useState<string | null>(null);
 
-  const fetchDevices = async () => {
-    setLoading(true);
+  const fetchDevices = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [devs, meds] = await Promise.all([
         clientApi.getDevices(),
@@ -46,7 +46,7 @@ export const Devices: React.FC = () => {
         setCompartments(cmps);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -86,11 +86,11 @@ export const Devices: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={fetchDevices}
+          onClick={() => fetchDevices()}
           className="btn-secondary !py-2 !px-4 text-xs flex items-center gap-2 self-start sm:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#567d63]' : ''}`} />
-          <span>Refresh Status</span>
+          <span>รีเฟรชสถานะ</span>
         </button>
       </div>
 
@@ -200,7 +200,19 @@ export const Devices: React.FC = () => {
 
             <div>
               <label className="block font-bold text-[#142116] mb-1.5">สถานะ Payload</label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLogStatus('DISPENSING')}
+                  className={`py-2.5 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    logStatus === 'DISPENSING'
+                      ? 'bg-[#8a5d14] text-white shadow-xs'
+                      : 'bg-[#f2f6f1] text-[#48564a] border border-[#d3ded1] hover:bg-[#eaf1e9]'
+                  }`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  DISPENSING (กำลังจ่าย)
+                </button>
                 <button
                   type="button"
                   onClick={() => setLogStatus('DISPENSED')}
@@ -210,7 +222,7 @@ export const Devices: React.FC = () => {
                       : 'bg-[#f2f6f1] text-[#48564a] border border-[#d3ded1] hover:bg-[#eaf1e9]'
                   }`}
                 >
-                  <Check className="w-4 h-4 text-[#567d63]" />
+                  <Check className="w-3.5 h-3.5 text-[#567d63]" />
                   DISPENSED (จ่ายสำเร็จ)
                 </button>
                 <button
@@ -222,8 +234,8 @@ export const Devices: React.FC = () => {
                       : 'bg-[#f2f6f1] text-[#48564a] border border-[#d3ded1] hover:bg-[#eaf1e9]'
                   }`}
                 >
-                  <X className="w-4 h-4" />
-                  MISSED (พลาดเวลา)
+                  <X className="w-3.5 h-3.5" />
+                  MISSED (ข้ามเวลา)
                 </button>
               </div>
             </div>

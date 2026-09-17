@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { 
   Pill, 
   Calendar, 
+  CalendarRange,
   LayoutDashboard, 
   Cpu, 
   Menu, 
@@ -30,6 +31,11 @@ export const Navbar: React.FC = () => {
       name: 'หน้าหลัก',
       path: '/',
       icon: LayoutDashboard,
+    },
+    {
+      name: 'ตารางการจ่ายยา',
+      path: '/schedule',
+      icon: CalendarRange,
     },
     {
       name: 'ปฏิทินการทานยา',

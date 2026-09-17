@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { CustomSelect } from './CustomSelect';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MedicationDetailModal } from './MedicationDetailModal';
 import { Compartment, Medication } from '../types';
 import { clientApi } from '../api/client';
 import { formatThaiTime } from '../utils/formatTime';
-import { Box, CheckCircle2, Clock, PlusCircle, Trash2, AlertCircle, Layers, RefreshCw, ChevronRight } from 'lucide-react';
+import { Box, CheckCircle2, Clock, PlusCircle, Trash2, AlertCircle, RefreshCw, ChevronRight, Info, Check, Pill, MinusCircle } from 'lucide-react';
 
 interface CompartmentBoxProps {
   deviceId: string;
   compartments: Compartment[];
   medications: Medication[];
   loading?: boolean;
-  onRefresh: () => void;
+  onRefresh: (silent?: boolean) => void;
 }
 
 export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
@@ -22,23 +23,49 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
   onRefresh,
 }) => {
   const [updatingSlot, setUpdatingSlot] = useState<number | null>(null);
+  const [overrideActive, setOverrideActive] = useState<Record<number, boolean>>({});
   const [selectedMedForSlot, setSelectedMedForSlot] = useState<Record<number, string>>({});
   const [confirmUnassignSlot, setConfirmUnassignSlot] = useState<{ slotNumber: number; medName: string } | null>(null);
+  const [viewingMed, setViewingMed] = useState<Medication | null>(null);
+
+  const handleToggleSlotActive = async (slotNumber: number, nextActive: boolean) => {
+    // 1. Optimistic local state update (0ms lag, smooth toggle, no UI blinking)
+    setOverrideActive((prev) => ({ ...prev, [slotNumber]: nextActive }));
+
+    try {
+      // 2. Async API update in background
+      await clientApi.toggleCompartmentActive(deviceId, slotNumber, nextActive);
+      // 3. Silent refresh to update parent state without triggering skeleton loaders
+      onRefresh(true);
+    } catch (e) {
+      // Revert local state if API failed
+      setOverrideActive((prev) => ({ ...prev, [slotNumber]: !nextActive }));
+      alert('เกิดข้อผิดพลาดในการเปลี่ยนสถานะการจ่ายยาของช่องนี้');
+    }
+  };
 
   const ACTIVE_DISPENSER_IMAGE = '/images/Gemini_Generated_Image_eqll8eeqll8eeqll (1).jpg';
   const VACANT_DISPENSER_IMAGE = '/images/pocket (1).png';
 
   // Ensure slots 1, 2, 3 exist
   const slots = [1, 2, 3].map((slotNum) => {
-    return (
-      compartments.find((c) => c.slot_number === slotNum) || {
-        id: `cmp-${slotNum}`,
-        slot_number: slotNum,
-        device_id: deviceId,
-        medication_id: null,
-        medication: null,
-      }
-    );
+    const raw = compartments.find((c) => c.slot_number === slotNum) || {
+      id: `cmp-${slotNum}`,
+      slot_number: slotNum,
+      device_id: deviceId,
+      medication_id: null,
+      medication: null,
+      is_active: false,
+    };
+
+    const isActive = overrideActive[slotNum] !== undefined
+      ? overrideActive[slotNum]
+      : raw.is_active !== false;
+
+    return {
+      ...raw,
+      is_active: isActive,
+    };
   });
 
   // Get medications currently assigned to any slot
@@ -71,13 +98,9 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e1ebe0] pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="sage-badge flex items-center gap-1.5">
-              <Box className="w-3.5 h-3.5 text-[#567d63]" />
-              3 Dispenser Modules
-            </span>
           </div>
           <h2 className="text-base font-bold text-[#142116] tracking-tight mt-1">
-            การจัดวางยาในช่องกล่องยา (Smart Dispenser Box)
+            กล่องยา
           </h2>
           <p className="text-xs text-[#586759] mt-0.5">
             ยาที่บรรจุลงในช่องกล่องยา (สูงสุด 3 ชนิด) เท่านั้นที่จะถือว่า <strong className="text-[#1f5c35]">Active</strong> และเปิดระบบแจ้งเตือน
@@ -87,7 +110,7 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-[#586759] font-bold">
             <RefreshCw className="w-4 h-4 animate-spin text-[#567d63]" />
-            <span>LOADING MODULES...</span>
+            <span>กำลังโหลดข้อมูลโมดูล...</span>
           </div>
         ) : unassignedRegistryCount > 0 ? (
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fff6e5] border border-[#f7e0b5] text-[#8a5d14] text-xs font-bold self-start">
@@ -144,15 +167,45 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
                 {/* Slot Top Header */}
                 <div className="flex items-center justify-between z-10">
                   <span className="btn-dark !py-1 !px-3 !text-[11px] flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-[#567d63]" />
-                    MODULE #{slot.slot_number}
+                    ช่องที่ #{slot.slot_number}
                   </span>
 
                   {med ? (
-                    <span className="sage-badge flex items-center gap-1 text-[11px]">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#567d63]" />
-                      กำลังใช้งาน
-                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={slot.is_active !== false}
+                      disabled={isUpdating}
+                      onClick={() => handleToggleSlotActive(slot.slot_number, slot.is_active === false)}
+                      className={`px-3 py-1 rounded-full border text-[11px] font-bold flex items-center gap-2 transition-all cursor-pointer select-none shadow-2xs ${
+                        slot.is_active !== false
+                          ? 'bg-[#e1eee0] text-[#1f5c35] border-[#c6dfc3] hover:bg-[#d4e7d3]'
+                          : 'bg-[#f1f5f9] text-[#64748b] border-[#cbd5e1] hover:bg-[#e2e8f0]'
+                      }`}
+                      title={slot.is_active !== false ? 'คลิกเพื่อปิดการจ่ายยาช่องนี้' : 'คลิกเพื่อเปิดการจ่ายยาช่องนี้'}
+                    >
+                      {/* Icon & Label */}
+                      {slot.is_active !== false ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#567d63] shrink-0" />
+                          <span>กำลังใช้งาน</span>
+                        </>
+                      ) : (
+                        <>
+                          <MinusCircle className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+                          <span>ปิดการจ่ายยา</span>
+                        </>
+                      )}
+
+                      {/* Mini Switch Knob */}
+                      <span
+                        className={`w-7 h-3.5 rounded-full p-0.5 flex items-center transition-colors duration-200 ${
+                          slot.is_active !== false ? 'bg-[#567d63] justify-end' : 'bg-[#cbd5e1] justify-start'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-white shadow-2xs" />
+                      </span>
+                    </button>
                   ) : (
                     <span className="text-[11px] font-bold text-[#728273] bg-[#f0f4ef] px-3 py-1 rounded-full border border-[#dce5db]">
                       ว่าง
@@ -168,27 +221,36 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
                       alt={`Dispenser Module #${slot.slot_number}`}
                       style={med ? { clipPath: 'inset(4px 0 0 0)' } : undefined}
                       className={`h-36 object-contain transition-all hover:scale-105 ${
-                        med ? '' : 'opacity-40 grayscale'
+                        med && slot.is_active !== false ? '' : 'opacity-40 grayscale'
                       }`}
                     />
-                    {med && (
-                      <span className="absolute bottom-0 right-0 bg-[#567d63] text-white text-[10px] font-bold px-2 py-0.5 rounded-full border border-[#486a54]">
-                        LOADED
-                      </span>
-                    )}
                   </div>
                 </div>
 
                 {/* Slot Details Section */}
                 {med ? (
-                  <div className="space-y-2.5 z-10 bg-[#f2f6f1] p-3.5 rounded-2xl border border-[#e1ebe0]">
-                    <div>
-                      <h4 className="font-bold text-[#142116] text-xs flex items-center gap-1.5">
-                        <span>{med.name}</span>
-                      </h4>
-                      {med.description && (
-                        <p className="text-[11px] text-[#586759] line-clamp-1 mt-0.5">{med.description}</p>
-                      )}
+                  <div 
+                    onClick={() => setViewingMed(med)}
+                    className={`space-y-2.5 z-10 p-3.5 rounded-2xl border transition-all group cursor-pointer ${
+                      slot.is_active !== false
+                        ? 'bg-[#f2f6f1] border-[#e1ebe0] hover:border-[#b4c7b0] hover:bg-[#ebf3ea]'
+                        : 'bg-[#f8faf7] border-[#e2e8f0] opacity-80'
+                    }`}
+                    title="คลิกเพื่อดูรายละเอียดฉลากยา"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-[#142116] text-xs flex items-center gap-1.5 group-hover:text-[#1f5c35] transition-colors">
+                          <span>{med.name}</span>
+                        </h4>
+                        {med.description && (
+                          <p className="text-[11px] text-[#586759] line-clamp-1 mt-0.5">{med.description}</p>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold text-[#567d63] bg-white px-2.5 py-0.5 rounded-full border border-[#c6dfc3] flex items-center gap-1 shrink-0 group-hover:bg-[#567d63] group-hover:text-white transition-all shadow-2xs">
+                        <Info className="w-3 h-3" />
+                        Info
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -283,6 +345,14 @@ export const CompartmentBox: React.FC<CompartmentBoxProps> = ({
           }
         }}
         onCancel={() => setConfirmUnassignSlot(null)}
+      />
+
+      {/* Medication Detail Modal */}
+      <MedicationDetailModal
+        medication={viewingMed}
+        isOpen={!!viewingMed}
+        onClose={() => setViewingMed(null)}
+        onRefresh={onRefresh}
       />
     </div>
   );

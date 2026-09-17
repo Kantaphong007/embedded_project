@@ -1,5 +1,20 @@
 import axios from 'axios';
-import { Device, Medication, IntakeLog, Schedule, Compartment } from '../types';
+import {
+  Device,
+  Medication,
+  IntakeLog,
+  Schedule,
+  Compartment,
+  ScheduleEntry,
+  ScheduleTimetable,
+  TimetableRow,
+  TimetableCell,
+  DailyPlan,
+  DailyPlanItem,
+  ScheduleStatus,
+  ScheduleQuery,
+  DayCode,
+} from '../types';
 
 const API_BASE_URL = 'http://localhost:3000/api';
 
@@ -41,6 +56,7 @@ const MOCK_MEDICATIONS: Medication[] = [
     do_not_use_after: '2027-12-31',
     source: 'WEB',
     device_id: 'dev-1',
+    image_url: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=300&q=80',
     schedules: [
       { id: 'sch-1', scheduled_time: '08:00', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
       { id: 'sch-2', scheduled_time: '12:00', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
@@ -62,6 +78,7 @@ const MOCK_MEDICATIONS: Medication[] = [
     source: 'WEB',
     device_id: 'dev-1',
     do_not_use_after: '2026-10-15',
+    image_url: 'https://images.unsplash.com/photo-1471864190281-a93a3070b6de?w=300&q=80',
     schedules: [
       { id: 'sch-4', scheduled_time: '07:30', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
       { id: 'sch-5', scheduled_time: '17:30', days_of_week: 'MON,TUE,WED,THU,FRI,SAT,SUN' },
@@ -81,13 +98,219 @@ const MOCK_INTAKE_LOGS: IntakeLog[] = [
 ];
 
 const MOCK_COMPARTMENTS: Compartment[] = [
-  { id: 'cmp-1', slot_number: 1, device_id: 'dev-1', medication_id: 'med-1', medication: MOCK_MEDICATIONS[0] },
-  { id: 'cmp-2', slot_number: 2, device_id: 'dev-1', medication_id: 'med-2', medication: MOCK_MEDICATIONS[1] },
-  { id: 'cmp-3', slot_number: 3, device_id: 'dev-1', medication_id: null, medication: null },
+  { id: 'cmp-1', slot_number: 1, device_id: 'dev-1', medication_id: 'med-1', medication: MOCK_MEDICATIONS[0], is_active: true },
+  { id: 'cmp-2', slot_number: 2, device_id: 'dev-1', medication_id: 'med-2', medication: MOCK_MEDICATIONS[1], is_active: true },
+  { id: 'cmp-3', slot_number: 3, device_id: 'dev-1', medication_id: null, medication: null, is_active: false },
 ];
 
 MOCK_MEDICATIONS[0].compartment = MOCK_COMPARTMENTS[0];
 MOCK_MEDICATIONS[1].compartment = MOCK_COMPARTMENTS[1];
+
+// ---------- Local Schedule Builders (ใช้เมื่อ Backend ไม่พร้อมใช้งาน) ----------
+
+const ALL_DAYS: DayCode[] = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+const timeToMinutes = (time: string): number => {
+  const [h, m] = (time || '').split(':').map((n) => parseInt(n, 10));
+  return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
+};
+
+const parseDays = (days?: string): DayCode[] => {
+  if (!days) return [...ALL_DAYS];
+  const parsed = days
+    .split(',')
+    .map((d) => d.trim().toUpperCase())
+    .filter((d): d is DayCode => (ALL_DAYS as string[]).includes(d));
+  return parsed.length ? parsed : [...ALL_DAYS];
+};
+
+const dayCodeOf = (date: Date): DayCode => ALL_DAYS[(date.getDay() + 6) % 7];
+
+/** แปลงรายการยา (พร้อม schedules) ให้เป็นรายการมื้อยาแบบแบน */
+const flattenSchedules = (meds: Medication[], query: ScheduleQuery = {}): ScheduleEntry[] => {
+  const search = query.search?.trim().toLowerCase();
+
+  return meds
+    .flatMap((med) =>
+      (med.schedules || []).map((s, i) => ({
+        id: s.id || `${med.id}-sch-${i}`,
+        medication_id: med.id,
+        label: s.label,
+        scheduled_time: s.scheduled_time,
+        days_of_week: s.days_of_week || ALL_DAYS.join(','),
+        medication: med,
+      })),
+    )
+    .filter((entry) => {
+      if (query.medication_id && entry.medication_id !== query.medication_id) return false;
+      if (query.device_id && entry.medication?.device_id !== query.device_id) return false;
+      if (query.day && !parseDays(entry.days_of_week).includes(query.day)) return false;
+      if (query.placement === 'IN_BOX' && !entry.medication?.compartment) return false;
+      if (query.placement === 'STORAGE' && entry.medication?.compartment) return false;
+      if (search) {
+        const haystack = `${entry.medication?.name || ''} ${entry.label || ''}`.toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => timeToMinutes(a.scheduled_time) - timeToMinutes(b.scheduled_time));
+};
+
+const buildTimetable = (entries: ScheduleEntry[]): ScheduleTimetable => {
+  const timeKeys = Array.from(new Set(entries.map((e) => e.scheduled_time))).sort(
+    (a, b) => timeToMinutes(a) - timeToMinutes(b),
+  );
+
+  const rows: TimetableRow[] = timeKeys.map((time) => {
+    const atTime = entries.filter((e) => e.scheduled_time === time);
+    const cells = {} as Record<DayCode, TimetableCell[]>;
+
+    ALL_DAYS.forEach((day) => {
+      cells[day] = atTime
+        .filter((e) => parseDays(e.days_of_week).includes(day))
+        .map((e) => ({
+          schedule_id: e.id,
+          medication_id: e.medication_id,
+          medication_name: e.medication?.name || 'ไม่ทราบชื่อยา',
+          label: e.label,
+          amount_per_dose: e.medication?.amount_per_dose ?? 1,
+          meal_timing: e.medication?.meal_timing ?? null,
+          slot_number: e.medication?.compartment?.slot_number ?? null,
+          in_box: Boolean(e.medication?.compartment),
+        }));
+    });
+
+    return {
+      scheduled_time: time,
+      total_doses: atTime.reduce(
+        (sum, e) => sum + parseDays(e.days_of_week).length * (e.medication?.amount_per_dose ?? 1),
+        0,
+      ),
+      cells,
+    };
+  });
+
+  const dosesPerDay = {} as Record<DayCode, number>;
+  ALL_DAYS.forEach((day) => {
+    dosesPerDay[day] = rows.reduce((sum, r) => sum + r.cells[day].length, 0);
+  });
+
+  return {
+    days: [...ALL_DAYS],
+    rows,
+    summary: {
+      total_schedules: entries.length,
+      total_medications: new Set(entries.map((e) => e.medication_id)).size,
+      total_time_slots: timeKeys.length,
+      in_box_medications: new Set(
+        entries.filter((e) => e.medication?.compartment).map((e) => e.medication_id),
+      ).size,
+      doses_per_day: dosesPerDay,
+      weekly_doses: Object.values(dosesPerDay).reduce((a, b) => a + b, 0),
+    },
+  };
+};
+
+const GRACE_MS = 30 * 60 * 1000;
+const MATCH_WINDOW_MS = 120 * 60 * 1000;
+
+const buildDailyPlan = (
+  entries: ScheduleEntry[],
+  logs: IntakeLog[],
+  baseDate: Date,
+): DailyPlan => {
+  const startOfDay = new Date(baseDate);
+  startOfDay.setHours(0, 0, 0, 0);
+  const endOfDay = new Date(baseDate);
+  endOfDay.setHours(23, 59, 59, 999);
+
+  const now = new Date();
+  const isPastDay = endOfDay.getTime() < now.getTime();
+  const isFutureDay = startOfDay.getTime() > now.getTime();
+  const dayLogs = logs.filter((l) => {
+    const t = new Date(l.timestamp).getTime();
+    return t >= startOfDay.getTime() && t <= endOfDay.getTime();
+  });
+  const usedLogIds = new Set<string>();
+
+  const items: DailyPlanItem[] = entries.map((entry) => {
+    const scheduledAt = new Date(startOfDay);
+    scheduledAt.setMinutes(timeToMinutes(entry.scheduled_time));
+
+    const candidate = dayLogs
+      .filter(
+        (l) =>
+          l.medication_id === entry.medication_id &&
+          !usedLogIds.has(l.id) &&
+          Math.abs(new Date(l.timestamp).getTime() - scheduledAt.getTime()) <= MATCH_WINDOW_MS,
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(new Date(a.timestamp).getTime() - scheduledAt.getTime()) -
+          Math.abs(new Date(b.timestamp).getTime() - scheduledAt.getTime()),
+      )[0];
+
+    if (candidate) usedLogIds.add(candidate.id);
+
+    const inBox = Boolean(entry.medication?.compartment);
+    let status: ScheduleStatus;
+
+    if (candidate) {
+      status = candidate.status as ScheduleStatus;
+    } else if (!inBox) {
+      status = 'INACTIVE';
+    } else if (isFutureDay) {
+      status = 'UPCOMING';
+    } else if (isPastDay) {
+      status = 'MISSED';
+    } else if (now.getTime() > scheduledAt.getTime() + GRACE_MS) {
+      status = 'MISSED';
+    } else if (now.getTime() >= scheduledAt.getTime()) {
+      status = 'DUE';
+    } else {
+      status = 'UPCOMING';
+    }
+
+    return {
+      schedule_id: entry.id,
+      medication_id: entry.medication_id,
+      medication: entry.medication,
+      label: entry.label,
+      scheduled_time: entry.scheduled_time,
+      scheduled_at: scheduledAt.toISOString(),
+      amount_per_dose: entry.medication?.amount_per_dose ?? 1,
+      slot_number: entry.medication?.compartment?.slot_number ?? null,
+      in_box: inBox,
+      status,
+      log_id: candidate?.id ?? null,
+      log_timestamp: candidate?.timestamp ?? null,
+    };
+  });
+
+  const countOf = (...statuses: ScheduleStatus[]) =>
+    items.filter((i) => statuses.includes(i.status)).length;
+
+  const dispensed = countOf('DISPENSED');
+  const takenLate = countOf('TAKEN_LATE');
+  const missed = countOf('MISSED');
+  const settled = dispensed + takenLate + missed;
+
+  return {
+    date: startOfDay.toISOString(),
+    day_of_week: dayCodeOf(startOfDay),
+    items,
+    summary: {
+      total: items.length,
+      dispensed,
+      taken_late: takenLate,
+      missed,
+      due: countOf('DUE'),
+      upcoming: countOf('UPCOMING'),
+      inactive: countOf('INACTIVE'),
+      compliance_rate: settled > 0 ? Math.round(((dispensed + takenLate) / settled) * 100) : 100,
+    },
+  };
+};
 
 export const clientApi = {
   // Auth API
@@ -207,12 +430,101 @@ export const clientApi = {
     }
   },
 
+  async updateIntakeLogStatus(logId: string, status: string): Promise<IntakeLog> {
+    try {
+      const res = await api.put(`/intake-logs/${logId}`, { status });
+      return res.data;
+    } catch (e) {
+      const idx = MOCK_INTAKE_LOGS.findIndex((l) => l.id === logId);
+      if (idx !== -1) {
+        MOCK_INTAKE_LOGS[idx] = {
+          ...MOCK_INTAKE_LOGS[idx],
+          status: status.toUpperCase() as any,
+        };
+        return MOCK_INTAKE_LOGS[idx];
+      }
+      throw e;
+    }
+  },
+
   async addSchedule(schedule: Schedule): Promise<Schedule> {
     try {
       const res = await api.post('/schedules', schedule);
       return res.data;
     } catch (e) {
       return { id: `sch-${Date.now()}`, ...schedule };
+    }
+  },
+
+  // ---------- Schedules API (ตารางการจ่ายยา) ----------
+
+  /** รายการมื้อยาทั้งหมดแบบแบน พร้อมข้อมูลยาที่ผูกอยู่ */
+  async getSchedules(query: ScheduleQuery = {}): Promise<ScheduleEntry[]> {
+    try {
+      const res = await api.get('/schedules', { params: query });
+      return res.data;
+    } catch (e) {
+      return flattenSchedules(await this.getMedications(), query);
+    }
+  },
+
+  /** ตารางการจ่ายยารายสัปดาห์ (แถว = เวลา, คอลัมน์ = วัน) */
+  async getScheduleTimetable(query: ScheduleQuery = {}): Promise<ScheduleTimetable> {
+    try {
+      const res = await api.get('/schedules/timetable', { params: query });
+      return res.data;
+    } catch (e) {
+      return buildTimetable(flattenSchedules(await this.getMedications(), query));
+    }
+  },
+
+  /** แผนการจ่ายยาของวันที่ระบุ (ค่าเริ่มต้น = วันนี้) พร้อมสถานะรายมื้อ */
+  async getDailyPlan(date?: Date, query: ScheduleQuery = {}): Promise<DailyPlan> {
+    const target = date ?? new Date();
+    const isoDate = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(
+      target.getDate(),
+    ).padStart(2, '0')}`;
+
+    try {
+      const res = await api.get(`/schedules/day/${isoDate}`, { params: query });
+      return res.data;
+    } catch (e) {
+      const [meds, logs] = await Promise.all([this.getMedications(), this.getIntakeLogs()]);
+      const dayCode = ALL_DAYS[(target.getDay() + 6) % 7];
+      return buildDailyPlan(flattenSchedules(meds, { ...query, day: dayCode }), logs, target);
+    }
+  },
+
+  async updateSchedule(id: string, data: Partial<Schedule>): Promise<Schedule> {
+    try {
+      const res = await api.put(`/schedules/${id}`, data);
+      return res.data;
+    } catch (e) {
+      for (const med of MOCK_MEDICATIONS) {
+        const target = med.schedules?.find((s) => s.id === id);
+        if (target) {
+          Object.assign(target, data);
+          med.schedules = [...(med.schedules || [])].sort((a, b) =>
+            a.scheduled_time.localeCompare(b.scheduled_time),
+          );
+          return target;
+        }
+      }
+      throw e;
+    }
+  },
+
+  async deleteSchedule(id: string): Promise<void> {
+    try {
+      await api.delete(`/schedules/${id}`);
+    } catch (e) {
+      for (const med of MOCK_MEDICATIONS) {
+        const idx = med.schedules?.findIndex((s) => s.id === id) ?? -1;
+        if (idx !== -1) {
+          med.schedules!.splice(idx, 1);
+          return;
+        }
+      }
     }
   },
 
@@ -256,11 +568,34 @@ export const clientApi = {
       if (slotIndex !== -1) {
         MOCK_COMPARTMENTS[slotIndex].medication_id = medicationId;
         MOCK_COMPARTMENTS[slotIndex].medication = med;
+        if (medicationId) MOCK_COMPARTMENTS[slotIndex].is_active = true;
+        if (med && med.compartment) med.compartment.is_active = MOCK_COMPARTMENTS[slotIndex].is_active;
         return MOCK_COMPARTMENTS[slotIndex];
       }
-      const newSlot: Compartment = { id: `cmp-${slotNumber}`, slot_number: slotNumber, device_id: deviceId, medication_id: medicationId, medication: med };
+      const newSlot: Compartment = { id: `cmp-${slotNumber}`, slot_number: slotNumber, device_id: deviceId, medication_id: medicationId, medication: med, is_active: Boolean(medicationId) };
       MOCK_COMPARTMENTS.push(newSlot);
       return newSlot;
+    }
+  },
+
+  async toggleCompartmentActive(deviceId: string, slotNumber: number, isActive: boolean): Promise<Compartment> {
+    try {
+      const res = await api.put(`/devices/${deviceId}/compartments/${slotNumber}/toggle`, { is_active: isActive });
+      return res.data;
+    } catch (e) {
+      const slot = MOCK_COMPARTMENTS.find((c) => c.slot_number === slotNumber);
+      if (slot) {
+        slot.is_active = isActive;
+        if (slot.medication) {
+          if (!slot.medication.compartment) {
+            slot.medication.compartment = { ...slot };
+          } else {
+            slot.medication.compartment.is_active = isActive;
+          }
+        }
+        return slot;
+      }
+      throw e;
     }
   },
 };
