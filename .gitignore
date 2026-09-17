@@ -40,3 +40,7 @@ coverage/
 # Misc
 .cache/
 tmp/
+
+# Docker / deploy
+.env
+deploy/*.local

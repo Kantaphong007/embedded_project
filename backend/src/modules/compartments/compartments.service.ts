@@ -102,4 +102,42 @@ export class CompartmentsService {
       },
     });
   }
+
+  /**
+   * ปิด/เปิดช่องชั่วคราวโดยไม่ต้องเอายาออก
+   * ช่องที่ปิดอยู่จะถูกส่งไปให้ ESP32 เป็น active=false เครื่องจะไม่ปลุกและไม่จ่ายยาช่องนั้น
+   */
+  async toggleActive(deviceIdOrMac: string, slotNumber: number, isActive: boolean) {
+    if (slotNumber < 1 || slotNumber > 3) {
+      throw new BadRequestException('กล่องยาอัจฉริยะรองรับช่องใส่ยาเฉพาะช่อง 1, 2, 3 เท่านั้น');
+    }
+
+    const device = await this.prisma.device.findFirst({
+      where: {
+        OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }],
+      },
+    });
+
+    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+
+    return this.prisma.compartment.upsert({
+      where: {
+        device_id_slot_number: {
+          device_id: device.id,
+          slot_number: slotNumber,
+        },
+      },
+      update: { is_active: isActive },
+      create: {
+        device_id: device.id,
+        slot_number: slotNumber,
+        is_active: isActive,
+      },
+      include: {
+        medication: {
+          include: { schedules: true },
+        },
+      },
+    });
+  }
 }

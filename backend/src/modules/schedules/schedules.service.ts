@@ -79,7 +79,8 @@ export class SchedulesService {
 
     const medicationWhere: any = {};
     if (query.device_id) medicationWhere.device_id = query.device_id;
-    if (query.placement === 'IN_BOX') medicationWhere.compartment = { isNot: null };
+    // "อยู่ในกล่อง" นับเฉพาะช่องที่เปิดใช้งานอยู่ ช่องที่ถูกปิดถือว่ายังจ่ายไม่ได้
+    if (query.placement === 'IN_BOX') medicationWhere.compartment = { is: { is_active: true } };
     if (query.placement === 'STORAGE') medicationWhere.compartment = { is: null };
     if (Object.keys(medicationWhere).length) where.medication = medicationWhere;
 
@@ -142,7 +143,7 @@ export class SchedulesService {
             amount_per_dose: s.medication?.amount_per_dose ?? 1,
             meal_timing: s.medication?.meal_timing ?? null,
             slot_number: s.medication?.compartment?.slot_number ?? null,
-            in_box: Boolean(s.medication?.compartment),
+            in_box: Boolean(s.medication?.compartment?.is_active),
           }));
       }
 
@@ -171,7 +172,9 @@ export class SchedulesService {
         total_medications: new Set(schedules.map((s) => s.medication_id)).size,
         total_time_slots: timeKeys.length,
         in_box_medications: new Set(
-          schedules.filter((s) => s.medication?.compartment).map((s) => s.medication_id),
+          schedules
+            .filter((s) => s.medication?.compartment?.is_active)
+            .map((s) => s.medication_id),
         ).size,
         doses_per_day: perDay,
         weekly_doses: Object.values(perDay).reduce((a, b) => a + b, 0),
@@ -228,7 +231,7 @@ export class SchedulesService {
 
       if (candidate) usedLogIds.add(candidate.id);
 
-      const inBox = Boolean(s.medication?.compartment);
+      const inBox = Boolean(s.medication?.compartment?.is_active);
       let status: ScheduleStatus;
 
       if (candidate) {

@@ -1,0 +1,28 @@
+# Caddy ขอและต่ออายุใบรับรอง HTTPS ให้อัตโนมัติจาก Let's Encrypt
+# ต้องชี้ DNS A record ของ DOMAIN มาที่ IP ของ VPS ก่อน และเปิด port 80/443
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode gzip
+
+	# API ทั้งหมด (รวม /api/device/* ที่ ESP32 เรียก) ส่งต่อไปที่ backend
+	handle /api/* {
+		reverse_proxy backend:3000
+	}
+
+	# ที่เหลือเป็นหน้าเว็บ React (SPA: เส้นทางที่ไม่มีไฟล์จริงให้ตกไปที่ index.html)
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	# ไม่บันทึก API key ของอุปกรณ์ลง log
+	log {
+		output stdout
+		format console
+	}
+}

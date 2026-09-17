@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateMedicationDto } from './dto/create-medication.dto';
+import { DeviceSyncMedicationDto } from './dto/device-sync.dto';
 
 @Injectable()
 export class MedicationsService {
@@ -113,5 +114,44 @@ export class MedicationsService {
   async remove(id: string) {
     await this.findOne(id);
     return this.prisma.medication.delete({ where: { id } });
+  }
+
+  /**
+   * ESP32 สแกนซองยาแล้วส่ง rfid_code มาผูกกับเครื่อง
+   * ยาที่มีอยู่แล้วจะถูกอัปเดตให้ชี้มาที่เครื่องนี้ ยาใหม่จะถูกสร้างเป็นรายการร่าง (ยังไม่มีตารางเวลา)
+   */
+  async deviceSync(dto: DeviceSyncMedicationDto, authenticatedDeviceId?: string) {
+    const device = authenticatedDeviceId
+      ? await this.prisma.device.findUnique({ where: { id: authenticatedDeviceId } })
+      : await this.prisma.device.findUnique({ where: { mac_address: dto.mac_address } });
+
+    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ กรุณาลงทะเบียนเครื่องก่อน');
+
+    const existing = await this.prisma.medication.findUnique({
+      where: { rfid_code: dto.rfid_code },
+      include: { schedules: true, compartment: true },
+    });
+
+    if (existing) {
+      return this.prisma.medication.update({
+        where: { id: existing.id },
+        data: {
+          device_id: device.id,
+          ...(dto.name ? { name: dto.name } : {}),
+        },
+        include: { schedules: true, compartment: true },
+      });
+    }
+
+    return this.prisma.medication.create({
+      data: {
+        name: dto.name || `ยาที่สแกนใหม่ (${dto.rfid_code})`,
+        rfid_code: dto.rfid_code,
+        device_id: device.id,
+        user_id: device.user_id,
+        source: 'ESP32_DEVICE',
+      },
+      include: { schedules: true, compartment: true },
+    });
   }
 }

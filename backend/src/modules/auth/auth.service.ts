@@ -65,9 +65,8 @@ export class AuthService {
   }
 
   private generateToken(userId: string, email: string, role: string) {
-    return this.jwtService.sign(
-      { sub: userId, email, role },
-      { secret: process.env.JWT_SECRET || 'smart_pill_dispenser_jwt_secret_key_2026' },
-    );
+    // ใช้ secret ที่ JwtModule ตั้งไว้ (มาจาก config/env) ไม่อ่าน env ซ้ำตรงนี้
+    // ไม่อย่างนั้นถ้าลืมตั้ง JWT_SECRET จะเซ็นด้วยคนละ key กับตอนตรวจ token
+    return this.jwtService.sign({ sub: userId, email, role });
   }
 }

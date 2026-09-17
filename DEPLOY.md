@@ -1,0 +1,150 @@
+# การ Deploy ขึ้น VPS
+
+Deploy ทั้งระบบด้วย Docker Compose บน VPS เครื่องเดียว: PostgreSQL + backend + หน้าเว็บ + HTTPS อัตโนมัติ
+ESP32 จะคุยกับ backend ผ่าน `https://<โดเมนของคุณ>/api/device/*`
+
+```text
+                 อินเทอร์เน็ต
+                      |
+              :80 / :443 (Caddy)
+                      |
+        +-------------+--------------+
+        |                            |
+   /api/* -> backend:3000       ที่เหลือ -> ไฟล์ static ของหน้าเว็บ
+                      |
+                   db:5432  (ไม่เปิด port ออกนอกเครื่อง)
+```
+
+> **จะ deploy บน Google Cloud?** ขั้นตอนเฉพาะของ GCP (สร้าง VM, static IP, firewall,
+> swap สำหรับ e2-micro และการคุมค่าใช้จ่าย) อยู่ใน [DEPLOY_GCP.md](DEPLOY_GCP.md)
+> ส่วนไฟล์ compose และการตั้งค่าทั้งหมดใช้ชุดเดียวกันกับเอกสารนี้
+
+## สิ่งที่ต้องมีก่อน
+
+- VPS ที่ลง Docker Engine + Docker Compose plugin แล้ว (RAM 1 GB ก็พอ)
+- โดเมนที่ชี้ **A record** มาที่ IP ของ VPS เรียบร้อยแล้ว
+- เปิด port `80` และ `443` ทั้ง TCP และ UDP (Caddy ใช้ HTTP/3)
+
+ต้องตั้ง DNS ให้เสร็จ **ก่อน** รัน compose ไม่อย่างนั้น Let's Encrypt จะออกใบรับรองให้ไม่ผ่าน
+
+## ขั้นตอน
+
+```bash
+git clone <repo> && cd embedded_project
+cp .env.example .env
+```
+
+แก้ `.env` ให้ครบทุกค่า โดยเฉพาะ 3 ค่านี้ที่ห้ามใช้ค่าตัวอย่าง:
+
+```bash
+# สร้างรหัสผ่านฐานข้อมูลและกุญแจ JWT แบบสุ่ม
+openssl rand -base64 32   # -> POSTGRES_PASSWORD
+openssl rand -base64 48   # -> JWT_SECRET
+```
+
+`DOMAIN` และ `ACME_EMAIL` ต้องเป็นค่าจริง แล้วจึงสั่ง:
+
+```bash
+docker compose up -d --build
+```
+
+ตอนเริ่ม container backend จะรัน `prisma migrate deploy` ให้เองก่อนเปิดรับ request
+(รันซ้ำได้ทุกครั้งที่ deploy เพราะ migration ที่เคยรันแล้วจะถูกข้าม)
+
+ตรวจว่าขึ้นครบ:
+
+```bash
+docker compose ps
+curl https://<โดเมนของคุณ>/api/health
+# {"ok":true,"database":"up","timestamp":"..."}
+```
+
+## สร้างผู้ใช้และอุปกรณ์ชุดแรก
+
+```bash
+docker compose exec \
+  -e SEED_USER_EMAIL=you@example.com \
+  -e SEED_USER_PASSWORD='รหัสผ่านที่ตั้งเอง' \
+  -e SEED_DEVICE_API_KEY="$(openssl rand -base64 24 | tr -d '/+=')" \
+  backend node dist/prisma/seed.js
+```
+
+จดค่า **API Key** ที่พิมพ์ออกมา แล้วเอาไปใส่ใน `secrets.h` ของ ESP32
+
+> ถ้าไม่ส่ง env มา ตอน `NODE_ENV=production` สคริปต์จะ**สุ่มรหัสผ่านและ API Key ให้เอง
+> แล้วพิมพ์ออกหน้าจอครั้งเดียว** จะไม่ตกไปใช้ค่าตัวอย่างที่อยู่ใน git เด็ดขาด
+>
+> seed จะสร้างข้อมูลยาตัวอย่างมาด้วย ถ้าไม่ต้องการให้ลบทิ้งจากหน้าเว็บภายหลัง
+
+## ตั้งค่า ESP32 ให้ชี้มาที่ VPS
+
+ใน `smart-pill-dispenser/ESP32_Main/secrets.h`:
+
+```c
+#define SERVER_BASE_URL "https://pillbox.example.com"   // ไม่ต้องมี / ปิดท้าย
+#define DEVICE_API_KEY  "<API Key ที่ได้จาก seed>"
+```
+
+firmware ตรวจใบรับรองด้วย **ISRG Root X1** ของ Let's Encrypt ที่ฝังอยู่ใน `ESP32_Main/certs.h` แล้ว
+จึงใช้กับโดเมนที่ออกใบรับรองโดย Let's Encrypt ได้ทันที
+
+**ถ้าใช้ผู้ออกใบรับรองรายอื่น** (เช่นวางหลัง Cloudflare หรือใช้ใบรับรองภายในองค์กร)
+ต้องเปลี่ยน `certs.h` เป็น root CA ของรายนั้น ดาวน์โหลด PEM มาแล้วแปลงเป็นรูปแบบเดียวกัน
+ไม่อย่างนั้นเครื่องจะเชื่อมต่อไม่ได้และขึ้น `sync ล้มเหลว (HTTP -1)`
+
+### เรื่องนาฬิกากับ TLS
+
+TLS ตรวจอายุใบรับรองจากนาฬิกา ถ้าเวลาเพี้ยนจะเชื่อมต่อไม่ผ่านทุกครั้ง
+firmware หาเวลาตามลำดับนี้ให้เองแล้ว: นาฬิการะบบ → DS1307 (มีถ่านสำรอง) → NTP
+เครื่องที่ยังไม่เคยตั้ง RTC เลยจะขอเวลาจาก NTP ก่อนหนึ่งครั้ง จึงต้องให้เครื่องออกอินเทอร์เน็ตได้
+
+## อัปเดตเวอร์ชันใหม่
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+migration ใหม่จะถูกรันอัตโนมัติตอน container เริ่ม
+
+## สำรองฐานข้อมูล
+
+ข้อมูลอยู่ใน Docker volume `db_data` การ `docker compose down` **ไม่ลบ** ข้อมูล
+แต่ `docker compose down -v` **ลบทั้งหมด** ให้ระวัง
+
+```bash
+# สำรอง
+docker compose exec -T db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" | gzip > backup-$(date +%F).sql.gz
+
+# กู้คืน
+gunzip -c backup-2026-09-17.sql.gz | docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+```
+
+ตั้ง cron ให้รันคำสั่งสำรองทุกวันและเก็บไฟล์ไว้นอก VPS ด้วย
+
+## ดู log และแก้ปัญหา
+
+```bash
+docker compose logs -f backend    # ดู request ที่ ESP32 ยิงเข้ามา
+docker compose logs -f web        # ดูการขอใบรับรองของ Caddy
+docker compose restart backend
+```
+
+| อาการ | สาเหตุที่พบบ่อย |
+|---|---|
+| Caddy ขอใบรับรองไม่ผ่าน | DNS ยังไม่ชี้มาที่ VPS หรือ port 80 ถูกบล็อก |
+| `/api/health` ตอบ `database: down` | `POSTGRES_*` ใน `.env` ไม่ตรงกับที่ container db ใช้ (ลองลบ volume แล้ว seed ใหม่) |
+| backend ไม่ยอมเริ่ม | `JWT_SECRET` สั้นกว่า 32 ตัวอักษร หรือยังไม่ได้ตั้ง |
+| ESP32 ขึ้น `sync ล้มเหลว (HTTP 401)` | `DEVICE_API_KEY` ไม่ตรงกับในฐานข้อมูล |
+| ESP32 ขึ้น `sync ล้มเหลว (HTTP -1)` | ใบรับรองไม่ตรงกับ `certs.h` หรือนาฬิกาเครื่องยังไม่ถูกตั้ง |
+| ESP32 ขึ้น `รอตั้งนาฬิกาก่อนเชื่อมต่อ HTTPS` | RTC ยังไม่เคยตั้งเวลาและยังต่อ NTP ไม่ได้ |
+
+## หมายเหตุด้านความปลอดภัย
+
+- `db` และ `backend` ไม่เปิด port ออกนอกเครื่อง เข้าถึงได้ผ่าน Caddy ทางเดียว
+- หน้าเว็บกับ API อยู่โดเมนเดียวกัน จึงไม่ต้องเปิด CORS (ค่าเริ่มต้นบน production คือปิด)
+- backend รันด้วยผู้ใช้ `node` ไม่ใช่ root
+- **API Key ของอุปกรณ์คือสิ่งเดียวที่กั้นไม่ให้คนอื่นสั่งจ่ายยาหรือปลอมประวัติ** —
+  ต้องสุ่มใหม่เสมอตอน deploy และห้าม commit `secrets.h` ขึ้น git
+- ยังไม่มีการจำกัดจำนวนครั้งการเรียก (rate limit) ที่ `/api/auth/login` —
+  ถ้าเปิดใช้งานกับผู้ใช้จริงหลายคน ควรเพิ่ม `@nestjs/throttler` หรือจำกัดที่ Caddy

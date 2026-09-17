@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "description": "IoT Smart Pill Dispenser NestJS Backend API with JWT & ESP32 API Key Auth",
   "scripts": {
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "start": "ts-node src/main.ts",
     "start:dev": "ts-node-dev --respawn src/main.ts",
+    "start:prod": "node dist/src/main.js",
     "prisma:generate": "prisma generate",
     "prisma:db:push": "prisma db push",
-    "prisma:seed": "ts-node prisma/seed.ts"
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:seed": "ts-node prisma/seed.ts",
+    "seed:prod": "node dist/prisma/seed.js"
   },
   "dependencies": {
     "@nestjs/common": "^10.3.0",
@@ -22,6 +26,7 @@
     "class-validator": "^0.14.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
+    "prisma": "^5.8.0",
     "reflect-metadata": "^0.2.1",
     "rxjs": "^7.8.1"
   },
@@ -30,9 +35,11 @@
     "@types/express": "^4.17.21",
     "@types/node": "^20.11.0",
     "@types/passport-jwt": "^4.0.1",
-    "prisma": "^5.8.0",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.3.3"
+  },
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
   }
 }

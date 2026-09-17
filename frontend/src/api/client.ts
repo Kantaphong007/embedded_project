@@ -14,9 +14,19 @@ import {
   ScheduleStatus,
   ScheduleQuery,
   DayCode,
+  DeviceCommand,
 } from '../types';
 
-const API_BASE_URL = 'http://localhost:3000/api';
+/**
+ * ที่อยู่ของ API
+ *
+ * ค่าเริ่มต้นเป็น path สัมพัทธ์ '/api' ซึ่งใช้ได้เลยเมื่อ deploy แบบโดเมนเดียวกัน
+ * (Caddy เสิร์ฟหน้าเว็บและ proxy /api ไปที่ backend) จึงไม่ต้องยุ่งกับ CORS
+ *
+ * ตอน dev ให้ตั้ง VITE_API_BASE_URL=http://localhost:3000 ใน frontend/.env
+ * หรือจะเปิดหน้าเว็บจากมือถือในวง LAN ก็ตั้งเป็น IP ของเครื่องที่รัน backend
+ */
+const API_BASE_URL = `${(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')}/api`;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -596,6 +606,39 @@ export const clientApi = {
         return slot;
       }
       throw e;
+    }
+  },
+
+  // ---------- คำสั่งถึงฮาร์ดแวร์ ----------
+
+  /**
+   * สั่งให้กล่องยาจ่ายยาช่องที่ระบุ
+   *
+   * ESP32 อยู่หลัง NAT จึง push ตรงไม่ได้ ระบบจึงฝากคำสั่งไว้ที่ server
+   * แล้วเครื่องจะมารับตอน sync รอบถัดไป (ปกติภายใน 60 วินาที)
+   * สถานะจะเปลี่ยนจาก PENDING -> SENT -> DONE/FAILED เมื่อเครื่องรายงานผลกลับมา
+   */
+  async dispenseOnDevice(
+    deviceId: string,
+    slotNumber: number,
+    amount?: number,
+    scheduleId?: string,
+  ): Promise<DeviceCommand> {
+    const res = await api.post(`/devices/${deviceId}/dispense`, {
+      slot_number: slotNumber,
+      ...(amount ? { amount } : {}),
+      ...(scheduleId ? { schedule_id: scheduleId } : {}),
+    });
+    return res.data;
+  },
+
+  /** ประวัติคำสั่งล่าสุดและสถานะว่าเครื่องรับไปทำหรือยัง */
+  async getDeviceCommands(deviceId: string, limit = 20): Promise<DeviceCommand[]> {
+    try {
+      const res = await api.get(`/devices/${deviceId}/commands`, { params: { limit } });
+      return res.data;
+    } catch (e) {
+      return [];
     }
   },
 };

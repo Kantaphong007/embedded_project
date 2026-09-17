@@ -1,0 +1,81 @@
+# Deploy ทั้งระบบบน VPS เครื่องเดียว: PostgreSQL + backend + หน้าเว็บ + HTTPS อัตโนมัติ
+#
+# ใช้งาน:
+#   cp .env.example .env   แล้วแก้ค่าให้ครบ
+#   docker compose up -d --build
+#
+# ต้องชี้ DNS A record ของ DOMAIN มาที่ IP ของ VPS ก่อน ไม่อย่างนั้น Caddy ขอใบรับรองไม่ผ่าน
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    # ไม่ publish port ออกนอกเครื่อง ฐานข้อมูลเข้าถึงได้เฉพาะจาก network ภายในของ compose
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      PUBLIC_BASE_URL: https://${DOMAIN}
+      # เสิร์ฟหน้าเว็บกับ API ที่โดเมนเดียวกันผ่าน Caddy จึงไม่ต้องใช้ CORS
+      # ตั้งค่านี้เฉพาะเมื่อหน้าเว็บอยู่คนละโดเมนกับ API
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+    # ไม่ publish port เช่นกัน ให้ Caddy เป็นทางเข้าเดียว
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "require('http').get('http://127.0.0.1:3000/api/health',
+          r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      args:
+        # ว่างไว้ = หน้าเว็บเรียก /api บนโดเมนเดียวกัน
+        VITE_API_BASE_URL: ''
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      # เก็บใบรับรองไว้ ไม่ต้องขอใหม่ทุกครั้งที่ deploy (Let's Encrypt มี rate limit)
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

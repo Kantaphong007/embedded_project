@@ -64,8 +64,16 @@ const STATUS_META: Record<ScheduleStatus, { label: string; className: string }> 
     className: 'bg-[#fff6e5] text-[#8a5d14] border-[#f7e0b5]',
   },
   MISSED: {
-    label: 'ขาดยา / ข้ามมื้อ',
+    label: 'ขาดยา / ไม่มีการกดรับ',
     className: 'bg-[#ffebe9] text-[#b91c1c] border-[#fecaca]',
+  },
+  SKIPPED: {
+    label: 'ผู้ใช้กดข้ามมื้อนี้',
+    className: 'bg-[#fdf1f6] text-[#9d2b5f] border-[#f4cfe0]',
+  },
+  FAILED: {
+    label: 'เครื่องจ่ายยาไม่สำเร็จ',
+    className: 'bg-[#fff1e6] text-[#b45309] border-[#fed7aa]',
   },
   DUE: {
     label: 'ถึงเวลาจ่ายยา',

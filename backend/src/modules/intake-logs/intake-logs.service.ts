@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateIntakeLogDto } from './dto/create-intake-log.dto';
 
@@ -6,52 +6,87 @@ import { CreateIntakeLogDto } from './dto/create-intake-log.dto';
 export class IntakeLogsService {
   constructor(private prisma: PrismaService) {}
 
-  async create(dto: CreateIntakeLogDto) {
-    // 1. ถ้าส่งมาเป็น mac_address ของ ESP32 ให้ค้นหา Device ID ก่อน
-    let deviceId = dto.device_id;
-    if (dto.device_id.includes(':')) {
-      let device = await this.prisma.device.findUnique({
-        where: { mac_address: dto.device_id },
-      });
-      if (!device) {
-        device = await this.prisma.device.create({
-          data: {
-            mac_address: dto.device_id,
-            name: `กล่องยา ESP32 (${dto.device_id.slice(-5)})`,
-            status: 'ONLINE',
-          },
-        });
-      }
-      deviceId = device.id;
-    }
+  /**
+   * ช่องทางเดิมสำหรับ ESP32 / ตัวจำลองบนเว็บ
+   * รับได้ทั้ง device id และ MAC address, ทั้ง medication id และ rfid_code
+   */
+  async create(dto: CreateIntakeLogDto, authenticatedDeviceId?: string) {
+    const deviceId = await this.resolveDeviceId(dto.device_id, authenticatedDeviceId);
+    const medicationId = await this.resolveMedicationId(dto.medication_id);
 
-    // 2. ถ้าส่งมาเป็น RFID code ของ Medication ให้ค้นหา Medication ID
-    let medId = dto.medication_id;
-    if (dto.medication_id.startsWith('RFID-') || dto.medication_id.length < 20) {
-      const med = await this.prisma.medication.findFirst({
-        where: {
-          OR: [
-            { id: dto.medication_id },
-            { rfid_code: dto.medication_id },
-          ],
-        },
-      });
-      if (med) {
-        medId = med.id;
-      }
-    }
+    const parsed = dto.timestamp ? new Date(dto.timestamp) : new Date();
+    const timestamp = isNaN(parsed.getTime()) ? new Date() : parsed;
 
     return this.prisma.intakeLog.create({
       data: {
         device_id: deviceId,
-        medication_id: medId,
+        medication_id: medicationId,
         status: dto.status.toUpperCase(),
-        timestamp: dto.timestamp ? new Date(dto.timestamp) : new Date(),
+        timestamp,
+        schedule_id: dto.schedule_id ?? null,
+        slot_number: dto.slot_number ?? null,
+        amount: dto.amount ?? null,
+        source: dto.source ?? 'WEB',
       },
       include: {
         medication: true,
         device: true,
       },
+    });
+  }
+
+  /** ค้นด้วย id หรือ MAC; ถ้าเป็น MAC ที่ยังไม่เคยเห็นให้ลงทะเบียนเครื่องใหม่พร้อม 3 ช่อง */
+  private async resolveDeviceId(deviceIdOrMac: string, authenticatedDeviceId?: string) {
+    // ถ้ายืนยันตัวตนด้วย API Key มาแล้ว ให้เชื่อ key มากกว่าค่าที่ส่งมาใน body
+    if (authenticatedDeviceId) return authenticatedDeviceId;
+
+    const existing = await this.prisma.device.findFirst({
+      where: { OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }] },
+      select: { id: true },
+    });
+    if (existing) return existing.id;
+
+    if (!deviceIdOrMac.includes(':')) {
+      throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+    }
+
+    const created = await this.prisma.device.create({
+      data: {
+        mac_address: deviceIdOrMac,
+        name: `กล่องยา ESP32 (${deviceIdOrMac.slice(-5)})`,
+        status: 'ONLINE',
+        last_seen_at: new Date(),
+      },
+    });
+
+    for (let slot = 1; slot <= 3; slot++) {
+      await this.prisma.compartment.upsert({
+        where: { device_id_slot_number: { device_id: created.id, slot_number: slot } },
+        update: {},
+        create: { device_id: created.id, slot_number: slot },
+      });
+    }
+
+    return created.id;
+  }
+
+  private async resolveMedicationId(medicationIdOrRfid: string) {
+    const med = await this.prisma.medication.findFirst({
+      where: { OR: [{ id: medicationIdOrRfid }, { rfid_code: medicationIdOrRfid }] },
+      select: { id: true },
+    });
+    if (!med) throw new NotFoundException('ไม่พบข้อมูลยาที่ตรงกับรหัสที่ส่งมา');
+    return med.id;
+  }
+
+  async updateStatus(id: string, status: string) {
+    const log = await this.prisma.intakeLog.findUnique({ where: { id } });
+    if (!log) throw new NotFoundException('ไม่พบประวัติการจ่ายยาที่ระบุ');
+
+    return this.prisma.intakeLog.update({
+      where: { id },
+      data: { status: status.toUpperCase() },
+      include: { medication: true, device: true },
     });
   }
 
@@ -97,15 +132,19 @@ export class IntakeLogsService {
         },
       },
       include: { medication: true },
+      orderBy: { timestamp: 'desc' },
     });
 
-    const totalDispensed = todayLogs.filter((l) => l.status === 'DISPENSED').length;
-    const totalMissed = todayLogs.filter((l) => l.status === 'MISSED').length;
+    const countOf = (...statuses: string[]) =>
+      todayLogs.filter((l) => statuses.includes(l.status)).length;
 
     return {
       todayCount: todayLogs.length,
-      dispensedCount: totalDispensed,
-      missedCount: totalMissed,
+      dispensedCount: countOf('DISPENSED'),
+      takenLateCount: countOf('TAKEN_LATE'),
+      missedCount: countOf('MISSED'),
+      skippedCount: countOf('SKIPPED'),
+      failedCount: countOf('FAILED'),
       logs: todayLogs,
     };
   }

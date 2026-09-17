@@ -4,6 +4,11 @@ export interface Device {
   api_key?: string;
   name: string;
   status: 'ONLINE' | 'OFFLINE';
+  /** Telemetry ที่ ESP32 รายงานมาตอน sync */
+  last_seen_at?: string | null;
+  firmware_version?: string | null;
+  ip_address?: string | null;
+  rssi?: number | null;
   created_at?: string;
   medications?: Medication[];
   compartments?: Compartment[];
@@ -64,15 +69,59 @@ export interface Medication {
   created_at?: string;
 }
 
+export type IntakeStatus =
+  | 'DISPENSING'
+  | 'DISPENSED'
+  | 'TAKEN_LATE'
+  | 'MISSED'
+  | 'SKIPPED'
+  | 'FAILED'
+  | 'PENDING';
+
 export interface IntakeLog {
   id: string;
   device_id: string;
   medication_id: string;
-  status: 'DISPENSING' | 'DISPENSED' | 'MISSED' | 'TAKEN_LATE' | 'PENDING';
+  status: IntakeStatus;
   timestamp: string;
+  /** ข้อมูลย้อนรอยจากเครื่อง: มื้อยา ช่อง จำนวน และที่มาของคำสั่ง */
+  schedule_id?: string | null;
+  slot_number?: number | null;
+  amount?: number | null;
+  source?: 'DEVICE' | 'WEB' | 'AUTO';
+  note?: string | null;
   medication?: Medication;
   device?: Device;
 }
+
+/** คำสั่งที่เว็บฝากไว้ให้ ESP32 มารับตอน sync รอบถัดไป */
+export interface DeviceCommand {
+  id: string;
+  device_id: string;
+  type: 'DISPENSE' | 'BUZZ' | 'CANCEL' | 'SYNC_TIME';
+  slot_number?: number | null;
+  medication_id?: string | null;
+  schedule_id?: string | null;
+  amount: number;
+  status: 'PENDING' | 'SENT' | 'DONE' | 'FAILED' | 'EXPIRED';
+  note?: string | null;
+  result?: string | null;
+  created_at: string;
+  delivered_at?: string | null;
+  completed_at?: string | null;
+}
+
+/** รหัสเหตุผลแบบ ASCII ที่ firmware ส่งมาใน note (จำกัด 32 ไบต์บนอุปกรณ์) */
+export const DEVICE_NOTE_LABELS_TH: Record<string, string> = {
+  'no response in time': 'ไม่มีการกดรับยาในเวลาที่กำหนด',
+  'cancelled by user': 'ผู้ใช้กดยกเลิกมื้อนี้',
+  'incomplete cycles': 'จานหมุนไม่ครบรอบ',
+  'servo disabled': 'ปิดการขยับ Servo อยู่ (ENABLE_SERVO_MOVEMENT=false)',
+  'servo attach failed': 'ต่อ Servo ไม่สำเร็จ',
+  'dispenser busy': 'เครื่องกำลังจ่ายยาอยู่',
+  'cancel held': 'ปุ่ม Cancel ถูกกดค้างอยู่',
+  'invalid request': 'พารามิเตอร์ไม่ถูกต้อง',
+};
 
 // ---------- ตารางการจ่ายยา (Dispensing Schedule) ----------
 
@@ -104,6 +153,8 @@ export type ScheduleStatus =
   | 'DISPENSED'
   | 'TAKEN_LATE'
   | 'MISSED'
+  | 'SKIPPED'
+  | 'FAILED'
   | 'DUE'
   | 'UPCOMING'
   | 'INACTIVE';

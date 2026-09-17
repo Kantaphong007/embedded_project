@@ -33,6 +33,7 @@ export const Dashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [viewingMed, setViewingMed] = useState<Medication | null>(null);
+  const [dispenseNotice, setDispenseNotice] = useState<string | null>(null);
 
   const fetchData = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -66,26 +67,33 @@ export const Dashboard: React.FC = () => {
   const handleDispenseNow = async (med: Medication) => {
     setActionLoading(med.id);
     try {
-      // Step 1: Set status to DISPENSING (กำลังจ่ายยา...)
+      const slotNumber = compartments.find((c) => c.medication_id === med.id)?.slot_number;
+
+      // กล่องยาออนไลน์และยาอยู่ในช่องจริง: ส่งคำสั่งไปให้ฮาร์ดแวร์จ่าย
+      // เครื่องจะเป็นผู้บันทึกผลกลับมาเองผ่าน POST /api/device/events
+      // จึงไม่สร้าง IntakeLog จากฝั่งเว็บเพื่อไม่ให้เกิดประวัติซ้ำซ้อน
+      if (device && slotNumber && device.status === 'ONLINE') {
+        await clientApi.dispenseOnDevice(device.id, slotNumber, med.amount_per_dose);
+        setDispenseNotice(
+          `ส่งคำสั่งจ่าย "${med.name}" (ช่อง ${slotNumber}) ไปยังกล่องยาแล้ว รอเครื่องรับคำสั่งและรายงานผลกลับ`,
+        );
+        await fetchData(true);
+        return;
+      }
+
+      // ไม่มีเครื่องออนไลน์: บันทึกเป็นการจ่ายด้วยมือจากฝั่งเว็บ
       const createdLog = await clientApi.postIntakeLog({
         device_id: device?.id || 'dev-1',
         medication_id: med.id,
         status: 'DISPENSING',
       });
 
-      // Refresh UI state immediately to show DISPENSING badge (กำลังจ่ายยา...)
       await fetchData();
-
-      // Step 2: Simulate hardware motor dispensing duration / hardware completion signal
       await new Promise((resolve) => setTimeout(resolve, 2500));
-
-      // Step 3: Hardware sends completed signal -> update status to DISPENSED (จ่ายยาสำเร็จ)
       await clientApi.updateIntakeLogStatus(createdLog.id, 'DISPENSED');
-
-      // Refresh UI state to show DISPENSED status (จ่ายยาสำเร็จ)
       await fetchData();
     } catch (e) {
-      alert('เกิดข้อผิดพลาดในการบันทึกการจ่ายยา');
+      alert('เกิดข้อผิดพลาดในการสั่งจ่ายยา');
     } finally {
       setActionLoading(null);
     }
@@ -166,11 +174,32 @@ export const Dashboard: React.FC = () => {
         />
         <StatCard
           title="การเชื่อมต่อ ESP32"
-          value="ออนไลน์"
-          subtitle={device ? `MAC: ${device.mac_address}` : 'พร้อมใช้งาน'}
+          value={device?.status === 'ONLINE' ? 'ออนไลน์' : 'ออฟไลน์'}
+          subtitle={
+            device
+              ? device.status === 'ONLINE'
+                ? `เชื่อมต่อล่าสุด ${formatThaiTimestamp(device.last_seen_at || '')}`
+                : `MAC: ${device.mac_address}`
+              : 'ยังไม่พบอุปกรณ์'
+          }
           icon={Cpu}
         />
       </div>
+
+      {/* แจ้งผลการส่งคำสั่งไปยังฮาร์ดแวร์ */}
+      {dispenseNotice && (
+        <div className="flex items-start gap-2 rounded-lg border border-[#c6dcc9] bg-[#eef6ee] px-4 py-3 text-xs text-[#2f5137]">
+          <Cpu className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="flex-1">{dispenseNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDispenseNotice(null)}
+            className="font-bold text-[#567d63] hover:underline"
+          >
+            ปิด
+          </button>
+        </div>
+      )}
 
       {/* Compartment Box Management Component */}
       <CompartmentBox

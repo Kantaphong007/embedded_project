@@ -27,14 +27,23 @@ model Device {
   mac_address String      @unique
   api_key     String      @unique @default(uuid()) // API Key สำหรับ ESP32 Hardware Authenticated Endpoints
   name        String
-  status      String      @default("ONLINE") // ONLINE, OFFLINE
+  status      String      @default("OFFLINE") // ONLINE, OFFLINE
   user_id     String?
   user        User?       @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  // Telemetry ที่ ESP32 รายงานมาทุกครั้งที่ sync
+  last_seen_at     DateTime?
+  firmware_version String?
+  ip_address       String?
+  rssi             Int?
+  timezone_offset  Int          @default(420) // นาทีจาก UTC (ไทย = +420)
+
   created_at   DateTime      @default(now())
   updated_at   DateTime      @updatedAt
   medications  Medication[]
   intake_logs  IntakeLog[]
   compartments Compartment[]
+  commands     DeviceCommand[]
 }
 
 // ช่องใส่ยาในกล่องยาอัจฉริยะ (จำกัด 3 ช่องต่อเครื่อง)
@@ -45,6 +54,7 @@ model Compartment {
   device        Device      @relation(fields: [device_id], references: [id], onDelete: Cascade)
   medication_id String?     @unique
   medication    Medication? @relation(fields: [medication_id], references: [id], onDelete: SetNull)
+  is_active     Boolean     @default(true) // ปิดช่องชั่วคราวโดยไม่ต้องเอายาออก
   created_at    DateTime    @default(now())
   updated_at    DateTime    @updatedAt
 
@@ -106,6 +116,43 @@ model IntakeLog {
   device        Device     @relation(fields: [device_id], references: [id], onDelete: Cascade)
   medication_id String
   medication    Medication @relation(fields: [medication_id], references: [id], onDelete: Cascade)
-  status        String     // DISPENSED (จ่ายสำเร็จ), MISSED (ข้าม/พลาดเวลา), TAKEN_LATE (ทานช้า)
+  // DISPENSED (จ่ายสำเร็จ), TAKEN_LATE (ทานช้า), MISSED (พลาดเวลา),
+  // SKIPPED (ผู้ใช้กดยกเลิก), FAILED (กลไกจ่ายไม่สำเร็จ)
+  status        String
   timestamp     DateTime   @default(now())
+
+  // ย้อนรอยได้ว่า log นี้มาจากมื้อยาไหน ช่องไหน และสั่งจากทางใด
+  schedule_id   String?
+  slot_number   Int?
+  amount        Float?
+  source        String     @default("DEVICE") // DEVICE, WEB, AUTO
+  note          String?
+
+  // กันบันทึกซ้ำเมื่อ ESP32 ส่งคิวเดิมซ้ำหลังเน็ตหลุด
+  event_id      String?    @unique
+  command_id    String?
+
+  @@index([device_id, timestamp])
+  @@index([medication_id, timestamp])
+  @@index([schedule_id])
+}
+
+/// คำสั่งที่เว็บฝากไว้ให้ ESP32 มารับตอน sync (ESP32 อยู่หลัง NAT จึง push ตรงไม่ได้)
+model DeviceCommand {
+  id            String    @id @default(uuid())
+  device_id     String
+  device        Device    @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  type          String    @default("DISPENSE") // DISPENSE, BUZZ, SYNC_TIME, CANCEL
+  slot_number   Int?
+  medication_id String?
+  schedule_id   String?
+  amount        Float     @default(1)
+  status        String    @default("PENDING") // PENDING, SENT, DONE, FAILED, EXPIRED
+  note          String?
+  result        String?
+  created_at    DateTime  @default(now())
+  delivered_at  DateTime?
+  completed_at  DateTime?
+
+  @@index([device_id, status])
 }
