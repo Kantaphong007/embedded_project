@@ -1,7 +1,7 @@
 # อิมเมจเดียวทำสองหน้าที่: build หน้าเว็บ แล้วให้ Caddy เสิร์ฟ static + proxy /api ไป backend
 # build context คือโฟลเดอร์ embedded_project (ดู docker-compose.yml)
 
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 
 WORKDIR /app
 

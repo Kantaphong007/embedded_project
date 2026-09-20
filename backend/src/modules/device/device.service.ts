@@ -124,7 +124,7 @@ export class DeviceService {
 
     const slots = compartments.map((c) => {
       const med = c.medication;
-      if (!med) {
+      if (!med || !updated.user_id || med.user_id !== updated.user_id) {
         return {
           slot: c.slot_number,
           active: false,
@@ -165,7 +165,7 @@ export class DeviceService {
 
       return {
         slot: c.slot_number,
-        active: c.is_active,
+        active: Boolean(updated.user_id) && c.is_active,
         medication_id: med.id,
         name: this.lcdName(med.name, c.slot_number),
         full_name: med.name,
@@ -175,7 +175,7 @@ export class DeviceService {
       };
     });
 
-    const commands = await this.claimCommands(device.id, now);
+    const commands = updated.user_id ? await this.claimCommands(device.id, updated.user_id, now) : [];
 
     return {
       ok: true,
@@ -210,7 +210,7 @@ export class DeviceService {
   }
 
   /** ดึงคำสั่งที่ค้างให้เครื่อง พร้อมหมดอายุคำสั่งที่ส่งไปแล้วแต่ไม่มีผลกลับ */
-  private async claimCommands(deviceId: string, now: Date) {
+  private async claimCommands(deviceId: string, userId: string, now: Date) {
     const expiredBefore = new Date(now.getTime() - COMMAND_TTL_MINUTES * 60 * 1000);
     await this.prisma.deviceCommand.updateMany({
       where: {
@@ -226,7 +226,7 @@ export class DeviceService {
     });
 
     const pending = await this.prisma.deviceCommand.findMany({
-      where: { device_id: deviceId, status: { in: ['PENDING', 'SENT'] } },
+      where: { device_id: deviceId, user_id: userId, status: { in: ['PENDING', 'SENT'] } },
       orderBy: { created_at: 'asc' },
       take: MAX_COMMANDS_PER_SYNC,
     });
@@ -283,7 +283,7 @@ export class DeviceService {
     // จึงปิดคำสั่งอย่างเดียวโดยไม่บันทึกเป็นประวัติการจ่ายยา
     // ส่งซ้ำได้ เพราะการปิดคำสั่งที่ปิดไปแล้วไม่มีผลอะไร
     if (event.status === 'ACK') {
-      await this.closeCommand(event, 'DONE', event.note ?? 'acknowledged');
+      await this.closeCommand(device.id, event, 'DONE', event.note ?? 'acknowledged');
       return { id: event.event_id } as { id: string };
     }
 
@@ -291,19 +291,19 @@ export class DeviceService {
 
     const existing = await this.prisma.intakeLog.findUnique({ where: { event_id: eventId } });
     if (existing) {
-      await this.closeCommand(event, 'DONE');
+      await this.closeCommand(device.id, event, 'DONE');
       return existing;
     }
 
     const medicationId = await this.resolveMedicationId(device, event);
     if (!medicationId) {
-      await this.closeCommand(event, 'FAILED', 'ไม่พบยาที่ตรงกับช่องที่ส่งมา');
+      await this.closeCommand(device.id, event, 'FAILED', 'ไม่พบยาที่ตรงกับช่องที่ส่งมา');
       return null;
     }
 
     const parsed = event.timestamp ? new Date(event.timestamp) : new Date();
     const timestamp = isNaN(parsed.getTime()) ? new Date() : parsed;
-    const status = await this.resolveStatus(event, timestamp);
+    const status = await this.resolveStatus(device, event, timestamp);
 
     const log = await this.prisma.intakeLog.create({
       data: {
@@ -323,7 +323,7 @@ export class DeviceService {
     });
 
     await this.closeCommand(
-      event,
+      device.id, event,
       status === 'DISPENSED' || status === 'TAKEN_LATE' ? 'DONE' : 'FAILED',
       event.note ?? status,
     );
@@ -333,9 +333,10 @@ export class DeviceService {
 
   /** ช่องใส่ยาเป็นแหล่งความจริงหลัก รองรับ medication_id / rfid_code เผื่อสั่งจากทางอื่น */
   private async resolveMedicationId(device: Device, event: DeviceEventDto) {
+    if (!device.user_id) return null;
     if (event.medication_id) {
       const med = await this.prisma.medication.findFirst({
-        where: { OR: [{ id: event.medication_id }, { rfid_code: event.medication_id }] },
+        where: { user_id: device.user_id, OR: [{ id: event.medication_id }, { rfid_code: event.medication_id }] },
         select: { id: true },
       });
       if (med) return med.id;
@@ -343,7 +344,7 @@ export class DeviceService {
 
     if (event.schedule_id) {
       const schedule = await this.prisma.schedule.findUnique({
-        where: { id: event.schedule_id },
+        where: { id: event.schedule_id, medication: { user_id: device.user_id } },
         select: { medication_id: true },
       });
       if (schedule) return schedule.medication_id;
@@ -356,18 +357,21 @@ export class DeviceService {
         },
         select: { medication_id: true },
       });
-      if (compartment?.medication_id) return compartment.medication_id;
+      if (compartment?.medication_id) {
+        const med = await this.prisma.medication.findFirst({ where: { id: compartment.medication_id, user_id: device.user_id } });
+        if (med) return med.id;
+      }
     }
 
     return null;
   }
 
   /** เครื่องรายงาน DISPENSED แต่ถ้าเลยเวลามื้อยาเกินระยะผ่อนผัน ให้บันทึกเป็น TAKEN_LATE */
-  private async resolveStatus(event: DeviceEventDto, timestamp: Date): Promise<string> {
+  private async resolveStatus(device: Device, event: DeviceEventDto, timestamp: Date): Promise<string> {
     if (event.status !== 'DISPENSED' || !event.schedule_id) return event.status;
 
     const schedule = await this.prisma.schedule.findUnique({
-      where: { id: event.schedule_id },
+      where: { id: event.schedule_id, medication: { user_id: device.user_id } },
       select: { scheduled_time: true },
     });
     if (!schedule) return event.status;
@@ -379,58 +383,66 @@ export class DeviceService {
     return lateByMs > GRACE_MINUTES * 60 * 1000 ? 'TAKEN_LATE' : 'DISPENSED';
   }
 
-  private async closeCommand(event: DeviceEventDto, status: string, result?: string) {
+  private async closeCommand(deviceId: string, event: DeviceEventDto, status: string, result?: string) {
     if (!event.command_id) return;
     await this.prisma.deviceCommand.updateMany({
-      where: { id: event.command_id, status: { in: ['PENDING', 'SENT'] } },
+      where: { id: event.command_id, device_id: deviceId, status: { in: ['PENDING', 'SENT'] } },
       data: { status, result: result ?? null, completed_at: new Date() },
     });
   }
 
   // ---------- Commands (เว็บสั่งจ่ายทันที) ----------
 
-  async queueCommand(deviceIdOrMac: string, dto: CreateDispenseCommandDto) {
-    const device = await this.prisma.device.findFirst({
-      where: { OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }] },
-    });
-    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+  async queueCommand(deviceIdOrMac: string, dto: CreateDispenseCommandDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const device = await tx.device.findFirst({
+        where: { user_id: userId, OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }] },
+      });
+      if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
 
-    const compartment = await this.prisma.compartment.findUnique({
-      where: { device_id_slot_number: { device_id: device.id, slot_number: dto.slot_number } },
-      include: { medication: true },
-    });
+      const owned = await tx.device.updateMany({
+        where: { id: device.id, user_id: userId }, data: { user_id: userId },
+      });
+      if (!owned.count) throw new NotFoundException('ไม่พบอุปกรณ์ที่จับคู่กับบัญชีนี้');
 
-    const type = dto.type ?? 'DISPENSE';
+      const compartment = await tx.compartment.findUnique({
+        where: { device_id_slot_number: { device_id: device.id, slot_number: dto.slot_number } },
+        include: { medication: true },
+      });
 
-    if (type === 'DISPENSE' && !compartment?.medication_id) {
-      throw new NotFoundException(`ช่องที่ ${dto.slot_number} ยังไม่ได้ใส่ยา จึงสั่งจ่ายไม่ได้`);
-    }
-    if (type === 'DISPENSE' && compartment && !compartment.is_active) {
-      throw new NotFoundException(`ช่องที่ ${dto.slot_number} ถูกปิดใช้งานอยู่`);
-    }
+      const type = dto.type ?? 'DISPENSE';
 
-    return this.prisma.deviceCommand.create({
-      data: {
-        device_id: device.id,
-        type,
-        slot_number: dto.slot_number,
-        medication_id: compartment?.medication_id ?? null,
-        schedule_id: dto.schedule_id ?? null,
-        amount: dto.amount ?? compartment?.medication?.amount_per_dose ?? 1,
-        note: dto.note ?? null,
-      },
+      if (type === 'DISPENSE' && (!compartment?.medication_id || compartment.medication?.user_id !== userId)) {
+        throw new NotFoundException(`ช่องที่ ${dto.slot_number} ยังไม่ได้ใส่ยา จึงสั่งจ่ายไม่ได้`);
+      }
+      if (type === 'DISPENSE' && compartment && !compartment.is_active) {
+        throw new NotFoundException(`ช่องที่ ${dto.slot_number} ถูกปิดใช้งานอยู่`);
+      }
+
+      return tx.deviceCommand.create({
+        data: {
+          device_id: device.id,
+          user_id: userId,
+          type,
+          slot_number: dto.slot_number,
+          medication_id: compartment?.medication_id ?? null,
+          schedule_id: dto.schedule_id ?? null,
+          amount: dto.amount ?? compartment?.medication?.amount_per_dose ?? 1,
+          note: dto.note ?? null,
+        },
+      });
     });
   }
 
-  async listCommands(deviceIdOrMac: string, limit = 20) {
+  async listCommands(deviceIdOrMac: string, userId: string, limit = 20) {
     const device = await this.prisma.device.findFirst({
-      where: { OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }] },
+      where: { user_id: userId, OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }] },
       select: { id: true },
     });
     if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
 
     return this.prisma.deviceCommand.findMany({
-      where: { device_id: device.id },
+      where: { device_id: device.id, user_id: userId },
       orderBy: { created_at: 'desc' },
       take: limit,
     });

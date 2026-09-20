@@ -30,7 +30,7 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
   const [formData, setFormData] = useState<Partial<Medication>>({
     name: '',
     description: '',
-    amount_per_dose: 1.0,
+    amount_per_dose: 1,
     meal_timing: undefined,
     take_morning: true,
     take_noon: true,
@@ -322,6 +322,9 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name) return alert('กรุณากรอกชื่อยา');
+    if (!Number.isInteger(formData.amount_per_dose) || formData.amount_per_dose < 1) {
+      return alert('กรุณาระบุจำนวนเม็ดเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
+    }
     if (schedules.length === 0) return alert('กรุณาเพิ่มเวลาเตือนอย่างน้อย 1 รายการ');
 
     // Form Validation for active "อื่นๆ" options that are empty
@@ -423,12 +426,12 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
         <div className="grid grid-cols-1 gap-3">
           <div>
             <label className="block text-xs font-bold text-[#142116] mb-1.5">
-              ชื่อยา <span className="text-rose-600">*</span>
+              ชื่อยา (ภาษาอังกฤษเท่านั้น) <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
               required
-              placeholder="เช่น พาราเซตามอล (Paracetamol)"
+              placeholder="เช่น Paracetamol"
               value={formData.name || ''}
               onChange={(e) => handleChange('name', e.target.value)}
               className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold focus:border-[#567d63] focus:outline-none"
@@ -473,16 +476,16 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
         {/* Amount per dose */}
         <div className="bg-white p-3.5 rounded-2xl border border-[#d3ded1] flex items-center justify-between">
           <label className="text-xs font-bold text-[#142116]">
-            รับประทานครั้งละ <span className="text-rose-600">*</span>
+            รับประทานครั้งละ (จำนวนเต็ม) <span className="text-rose-600">*</span>
           </label>
           <div className="flex items-center gap-2">
             <input
               type="number"
-              step="0.5"
-              min="0.5"
+              step="1"
+              min="1"
               required
-              value={formData.amount_per_dose || 1}
-              onChange={(e) => handleChange('amount_per_dose', parseFloat(e.target.value))}
+              value={formData.amount_per_dose ?? ''}
+              onChange={(e) => handleChange('amount_per_dose', e.target.value === '' ? undefined : e.target.valueAsNumber)}
               className="w-20 px-3 py-1.5 rounded-full bg-[#f2f6f1] border border-[#d3ded1] text-[#142116] font-bold text-center text-xs focus:outline-none font-mono"
             />
             <span className="text-xs font-bold text-[#586759]">เม็ด/แคปซูล</span>

@@ -1,7 +1,7 @@
 # ---------- build ----------
 # ใช้ node:20-slim (Debian) ไม่ใช่ alpine เพราะ bcrypt มี prebuilt binary ให้ glibc
 # ส่วน alpine (musl) ต้อง compile จาก source ซึ่งช้าและพังง่าย
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 
 # Prisma ต้องใช้ openssl ในการสร้าง query engine
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
@@ -20,7 +20,7 @@ COPY src ./src
 RUN npm run build
 
 # ---------- runtime ----------
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*

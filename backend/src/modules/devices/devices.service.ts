@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { OFFLINE_AFTER_SEC } from '../device/device.service';
+import { DEVICE_PUBLIC_SELECT } from './device-public';
 
 @Injectable()
 export class DevicesService {
@@ -22,34 +23,38 @@ export class DevicesService {
     });
   }
 
-  async findAll() {
+  async findAll(userId: string, role: string) {
     await this.sweepOffline();
     return this.prisma.device.findMany({
-      include: {
-        medications: true,
+      where: { OR: [{ user_id: userId }, ...(role === 'ADMIN' ? [{ user_id: null }] : [])] },
+      select: {
+        ...DEVICE_PUBLIC_SELECT,
+        medications: { where: { user_id: userId } },
         compartments: {
-          include: { medication: true },
+          include: { medication: { where: { user_id: userId } } },
           orderBy: { slot_number: 'asc' },
         },
         _count: {
-          select: { intake_logs: true },
+          select: { intake_logs: { where: { medication: { user_id: userId } } } },
         },
       },
       orderBy: { created_at: 'asc' },
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, userId: string) {
     await this.sweepOffline();
     const device = await this.prisma.device.findFirst({
-      where: { OR: [{ id }, { mac_address: id }] },
-      include: {
-        medications: true,
+      where: { user_id: userId, OR: [{ id }, { mac_address: id }] },
+      select: {
+        ...DEVICE_PUBLIC_SELECT,
+        medications: { where: { user_id: userId } },
         compartments: {
-          include: { medication: { include: { schedules: true } } },
+          include: { medication: { where: { user_id: userId }, include: { schedules: true } } },
           orderBy: { slot_number: 'asc' },
         },
         intake_logs: {
+          where: { medication: { user_id: userId } },
           orderBy: { timestamp: 'desc' },
           take: 50,
           include: { medication: true },
@@ -60,14 +65,15 @@ export class DevicesService {
     return device;
   }
 
-  async create(dto: CreateDeviceDto) {
-    const device = await this.prisma.device.upsert({
-      where: { mac_address: dto.mac_address },
-      update: { name: dto.name, ...(dto.status ? { status: dto.status } : {}) },
-      create: {
+  async create(dto: CreateDeviceDto, userId: string, role: string) {
+    if (role !== 'ADMIN') throw new ForbiddenException('เฉพาะผู้ดูแลระบบสามารถลงทะเบียนฮาร์ดแวร์ใหม่ได้');
+    const existing = await this.prisma.device.findFirst({ where: { mac_address: { equals: dto.mac_address, mode: 'insensitive' } } });
+    if (existing) throw new ConflictException('MAC นี้ลงทะเบียนแล้ว ให้ใช้ QR ของเครื่องเดิม');
+    const device = await this.prisma.device.create({
+      data: {
         mac_address: dto.mac_address,
         name: dto.name,
-        status: dto.status || 'OFFLINE',
+        status: 'OFFLINE',
       },
     });
 
@@ -83,9 +89,9 @@ export class DevicesService {
     return device;
   }
 
-  async updateStatus(id: string, status: string) {
+  async updateStatus(id: string, status: string, userId: string) {
     const device = await this.prisma.device.findFirst({
-      where: { OR: [{ id }, { mac_address: id }] },
+      where: { user_id: userId, OR: [{ id }, { mac_address: id }] },
       select: { id: true },
     });
     if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
@@ -93,6 +99,7 @@ export class DevicesService {
     return this.prisma.device.update({
       where: { id: device.id },
       data: { status },
+      select: DEVICE_PUBLIC_SELECT,
     });
   }
 }

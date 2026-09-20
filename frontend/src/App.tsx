@@ -10,6 +10,8 @@ import { Medications } from './pages/Medications';
 import { Devices } from './pages/Devices';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { DeviceSetup } from './pages/DeviceSetup';
+import { DeviceSetupLabel } from './pages/DeviceSetupLabel';
 
 export const App: React.FC = () => {
   return (
@@ -33,6 +35,8 @@ export const App: React.FC = () => {
                       <Route path="/calendar" element={<CalendarView />} />
                       <Route path="/medications" element={<Medications />} />
                       <Route path="/devices" element={<Devices />} />
+                      <Route path="/setup/:id" element={<DeviceSetup />} />
+                      <Route path="/devices/:id/label" element={<DeviceSetupLabel />} />
                       <Route path="*" element={<NotFoundPage />} />
                     </Routes>
                   </main>

@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { selectedPairedDevice } from '../utils/selectedDevice';
 import React, { useState, useEffect } from 'react';
 import { clientApi } from '../api/client';
 import { Medication, IntakeLog, Device, Compartment } from '../types';
@@ -26,6 +29,7 @@ import {
 } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
+  const { user } = useAuth();
   const [medications, setMedications] = useState<Medication[]>([]);
   const [compartments, setCompartments] = useState<Compartment[]>([]);
   const [intakeLogs, setIntakeLogs] = useState<IntakeLog[]>([]);
@@ -41,18 +45,18 @@ export const Dashboard: React.FC = () => {
       const [meds, logs, devs] = await Promise.all([
         clientApi.getMedications(),
         clientApi.getIntakeLogs(),
-        clientApi.getDevices(),
+        clientApi.getDevices({ allowMock: false }),
       ]);
       setMedications(meds);
       setIntakeLogs(logs);
 
-      const targetDev = devs.length > 0 ? devs[0] : null;
+      const targetDev = selectedPairedDevice(devs, user?.id);
       setDevice(targetDev);
 
       if (targetDev) {
         const cmps = await clientApi.getCompartments(targetDev.id);
         setCompartments(cmps);
-      }
+      } else { setCompartments([]); }
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
     } finally {
@@ -81,17 +85,7 @@ export const Dashboard: React.FC = () => {
         return;
       }
 
-      // ไม่มีเครื่องออนไลน์: บันทึกเป็นการจ่ายด้วยมือจากฝั่งเว็บ
-      const createdLog = await clientApi.postIntakeLog({
-        device_id: device?.id || 'dev-1',
-        medication_id: med.id,
-        status: 'DISPENSING',
-      });
-
-      await fetchData();
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      await clientApi.updateIntakeLogStatus(createdLog.id, 'DISPENSED');
-      await fetchData();
+      setDispenseNotice('กรุณาจับคู่กล่องและรอให้เครื่องออนไลน์ก่อนสั่งจ่ายยา');
     } catch (e) {
       alert('เกิดข้อผิดพลาดในการสั่งจ่ายยา');
     } finally {
@@ -100,10 +94,11 @@ export const Dashboard: React.FC = () => {
   };
 
   const handleMarkMissed = async (med: Medication) => {
+    if (!device) return;
     setActionLoading(med.id);
     try {
       await clientApi.postIntakeLog({
-        device_id: device?.id || 'dev-1',
+        device_id: device.id,
         medication_id: med.id,
         status: 'MISSED',
       });
@@ -130,6 +125,7 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="space-[#142116] space-y-6">
+      {!loading && !device && <div className="sage-panel p-5 text-sm">ยังไม่มีกล่องยาที่จับคู่กับบัญชี สแกน QR บนกล่องเพื่อตั้งค่า Wi-Fi หรือ <Link to="/devices" className="underline font-bold">ไปหน้าฮาร์ดแวร์ ESP32</Link></div>}
       {/* Precision Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#d5ded3]">
         <div>
@@ -202,13 +198,12 @@ export const Dashboard: React.FC = () => {
       )}
 
       {/* Compartment Box Management Component */}
-      <CompartmentBox
-        deviceId={device?.id || 'dev-1'}
+      {device && <CompartmentBox
+        deviceId={device.id}
         compartments={compartments}
         medications={medications}
         loading={loading}
-        onRefresh={fetchData}
-      />
+        onRefresh={fetchData}/>}
 
       {/* 2-Column Clinical Dispensary Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

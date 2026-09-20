@@ -39,6 +39,7 @@ coverage/
 
 # Misc
 .cache/
+__pycache__/
 tmp/
 
 # Docker / deploy

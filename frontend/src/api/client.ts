@@ -42,6 +42,17 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// A scanned setup link must survive a session expiry as well as a fresh login.
+api.interceptors.response.use(response => response, error => {
+  if (error?.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('user_profile');
+    const returnTo = window.location.pathname + window.location.search;
+    if (window.location.pathname !== '/login') window.location.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+  return Promise.reject(error);
+});
+
 // Initial mock fallback data for rich interactive demo when backend server isn't running
 const MOCK_DEVICE: Device = {
   id: 'dev-1',
@@ -329,6 +340,7 @@ export const clientApi = {
       const res = await api.post('/auth/login', { email, password });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       console.warn('⚡ Using Mock Login Fallback');
       return {
         user: { id: 'u-1', email, name: 'คุณสมชาย ใจดี', role: 'PATIENT' },
@@ -342,6 +354,7 @@ export const clientApi = {
       const res = await api.post('/auth/register', { email, password, name });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       console.warn('⚡ Using Mock Register Fallback');
       return {
         user: { id: `u-${Date.now()}`, email, name, role: 'PATIENT' },
@@ -351,11 +364,31 @@ export const clientApi = {
   },
 
   // Devices API
-  async getDevices(): Promise<Device[]> {
+  async getDeviceSetup(id: string) {
+    const res = await api.get(`/devices/${encodeURIComponent(id)}/setup`);
+    return res.data as { id: string; name: string; mac_address: string; paired: boolean; status: string; setup_ssid: string };
+  },
+  async createDeviceSetupSession(id: string) {
+    const res = await api.post(`/devices/${encodeURIComponent(id)}/setup-session`);
+    return res.data as { token: string; session_id: string; expires_at: string };
+  },
+  async getDeviceSetupStatus(id: string, sessionId: string) {
+    const res = await api.get(`/devices/${encodeURIComponent(id)}/setup-session/${encodeURIComponent(sessionId)}`);
+    return res.data as { completed: boolean; expires_at: string };
+  },
+  async getDeviceSetupLabel(id: string) {
+    const res = await api.get(`/devices/${encodeURIComponent(id)}/setup-label`);
+    return res.data as { id: string; name: string; mac_address: string; setup_path: string; ssid: string; password: string };
+  },
+  async unpairDevice(id: string): Promise<void> {
+    await api.delete(`/devices/${encodeURIComponent(id)}/pairing`);
+  },
+  async getDevices({ allowMock = true }: { allowMock?: boolean } = {}): Promise<Device[]> {
     try {
       const res = await api.get('/devices');
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD || !allowMock) throw e;
       return [MOCK_DEVICE];
     }
   },
@@ -366,6 +399,7 @@ export const clientApi = {
       const res = await api.get('/medications');
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return MOCK_MEDICATIONS;
     }
   },
@@ -375,6 +409,7 @@ export const clientApi = {
       const res = await api.post('/medications', data);
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const newMed: Medication = {
         id: `med-${Date.now()}`,
         name: data.name || 'ยาใหม่',
@@ -392,6 +427,7 @@ export const clientApi = {
       const res = await api.put(`/medications/${id}`, data);
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const idx = MOCK_MEDICATIONS.findIndex((m) => m.id === id);
       if (idx !== -1) {
         MOCK_MEDICATIONS[idx] = { ...MOCK_MEDICATIONS[idx], ...data };
@@ -405,6 +441,7 @@ export const clientApi = {
     try {
       await api.delete(`/medications/${id}`);
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const idx = MOCK_MEDICATIONS.findIndex((m) => m.id === id);
       if (idx !== -1) MOCK_MEDICATIONS.splice(idx, 1);
     }
@@ -417,6 +454,7 @@ export const clientApi = {
       const res = await api.get('/intake-logs', { params });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return MOCK_INTAKE_LOGS;
     }
   },
@@ -426,6 +464,7 @@ export const clientApi = {
       const res = await api.post('/intake-logs', logData);
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const med = MOCK_MEDICATIONS.find((m) => m.id === logData.medication_id || m.rfid_code === logData.medication_id) || MOCK_MEDICATIONS[0];
       const newLog: IntakeLog = {
         id: `log-${Date.now()}`,
@@ -445,6 +484,7 @@ export const clientApi = {
       const res = await api.put(`/intake-logs/${logId}`, { status });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const idx = MOCK_INTAKE_LOGS.findIndex((l) => l.id === logId);
       if (idx !== -1) {
         MOCK_INTAKE_LOGS[idx] = {
@@ -462,6 +502,7 @@ export const clientApi = {
       const res = await api.post('/schedules', schedule);
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return { id: `sch-${Date.now()}`, ...schedule };
     }
   },
@@ -474,6 +515,7 @@ export const clientApi = {
       const res = await api.get('/schedules', { params: query });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return flattenSchedules(await this.getMedications(), query);
     }
   },
@@ -484,6 +526,7 @@ export const clientApi = {
       const res = await api.get('/schedules/timetable', { params: query });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return buildTimetable(flattenSchedules(await this.getMedications(), query));
     }
   },
@@ -499,6 +542,7 @@ export const clientApi = {
       const res = await api.get(`/schedules/day/${isoDate}`, { params: query });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const [meds, logs] = await Promise.all([this.getMedications(), this.getIntakeLogs()]);
       const dayCode = ALL_DAYS[(target.getDay() + 6) % 7];
       return buildDailyPlan(flattenSchedules(meds, { ...query, day: dayCode }), logs, target);
@@ -510,6 +554,7 @@ export const clientApi = {
       const res = await api.put(`/schedules/${id}`, data);
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       for (const med of MOCK_MEDICATIONS) {
         const target = med.schedules?.find((s) => s.id === id);
         if (target) {
@@ -528,6 +573,7 @@ export const clientApi = {
     try {
       await api.delete(`/schedules/${id}`);
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       for (const med of MOCK_MEDICATIONS) {
         const idx = med.schedules?.findIndex((s) => s.id === id) ?? -1;
         if (idx !== -1) {
@@ -544,6 +590,7 @@ export const clientApi = {
       const res = await api.get(`/devices/${deviceId}/compartments`);
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return MOCK_COMPARTMENTS;
     }
   },
@@ -553,6 +600,7 @@ export const clientApi = {
       const res = await api.put(`/devices/${deviceId}/compartments/${slotNumber}`, { medication_id: medicationId });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       // Clear if medicationId is already in another slot in MOCK_COMPARTMENTS
       if (medicationId) {
         MOCK_COMPARTMENTS.forEach((c) => {
@@ -593,6 +641,7 @@ export const clientApi = {
       const res = await api.put(`/devices/${deviceId}/compartments/${slotNumber}/toggle`, { is_active: isActive });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       const slot = MOCK_COMPARTMENTS.find((c) => c.slot_number === slotNumber);
       if (slot) {
         slot.is_active = isActive;
@@ -638,6 +687,7 @@ export const clientApi = {
       const res = await api.get(`/devices/${deviceId}/commands`, { params: { limit } });
       return res.data;
     } catch (e) {
+      if (import.meta.env.PROD) throw e;
       return [];
     }
   },
