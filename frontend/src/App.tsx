@@ -11,6 +11,8 @@ import { Devices } from './pages/Devices';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { DeviceSetup } from './pages/DeviceSetup';
+import { AdminRoute, UserRoute } from './components/AdminRoute';
+import { AdminDevices } from './pages/AdminDevices';
 import { DeviceSetupLabel } from './pages/DeviceSetupLabel';
 
 export const App: React.FC = () => {
@@ -30,13 +32,19 @@ export const App: React.FC = () => {
                   <Navbar />
                   <main className="flex-1 lg:pl-64 pt-20 lg:pt-8 px-4 sm:px-6 lg:px-8 pb-12 max-w-7xl mx-auto w-full transition-all">
                     <Routes>
-                      <Route path="/" element={<Dashboard />} />
-                      <Route path="/schedule" element={<ScheduleTable />} />
-                      <Route path="/calendar" element={<CalendarView />} />
-                      <Route path="/medications" element={<Medications />} />
-                      <Route path="/devices" element={<Devices />} />
-                      <Route path="/setup/:id" element={<DeviceSetup />} />
-                      <Route path="/devices/:id/label" element={<DeviceSetupLabel />} />
+                      <Route element={<UserRoute />}>
+                        <Route path="/" element={<Dashboard />} />
+                        <Route path="/schedule" element={<ScheduleTable />} />
+                        <Route path="/calendar" element={<CalendarView />} />
+                        <Route path="/medications" element={<Medications />} />
+                        <Route path="/devices" element={<Devices />} />
+                        <Route path="/setup/:id" element={<DeviceSetup />} />
+                      </Route>
+                      <Route element={<AdminRoute />}>
+                        <Route path="/admin/devices" element={<AdminDevices />} />
+                        <Route path="/admin/devices/:id/label" element={<DeviceSetupLabel />} />
+                        <Route path="/devices/:id/label" element={<DeviceSetupLabel />} />
+                      </Route>
                       <Route path="*" element={<NotFoundPage />} />
                     </Routes>
                   </main>

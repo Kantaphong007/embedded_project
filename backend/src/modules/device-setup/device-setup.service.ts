@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 export function setupAccess(apiKey: string) {
   // Must match setupIdentity() in wifi_web.cpp. Does not disclose the hardware API key.
   const hash = createHmac('sha256', apiKey).update('pillbox-setup-ap-v1').digest('hex');
-  return { ssid: `SmartPill_Setup_${hash.slice(0, 6).toUpperCase()}`, password: hash.slice(6, 22) };
+  return { ssid: `PillBox_${hash.slice(0, 6).toUpperCase()}`, password: hash.slice(6, 22) };
 }
 
 const tokenHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -14,12 +14,17 @@ const tokenHash = (value: string) => createHash('sha256').update(value).digest('
 export class DeviceSetupService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async availableDevice(id: string, userId: string) {
+  private async lookupDevice(id: string) {
     const mac = /^(?:[a-f\d]{2}:){5}[a-f\d]{2}$/i.test(id) ? id.toUpperCase() : null;
     const device = mac
       ? await this.prisma.device.findFirst({ where: { mac_address: { equals: mac, mode: 'insensitive' } } })
       : await this.prisma.device.findUnique({ where: { id } });
     if (!device) throw new NotFoundException('ไม่พบกล่องยานี้ กรุณาตรวจสอบ QR บนกล่อง');
+    return device;
+  }
+
+  private async availableDevice(id: string, userId: string) {
+    const device = await this.lookupDevice(id);
     if (device.user_id && device.user_id !== userId) {
       throw new ForbiddenException('กล่องนี้จับคู่กับบัญชีอื่นอยู่ ให้เจ้าของเดิมยกเลิกการจับคู่ก่อน');
     }
@@ -36,8 +41,8 @@ export class DeviceSetupService {
   }
 
   async label(id: string, userId: string, role: string) {
-    const device = await this.availableDevice(id, userId);
-    if (device.user_id !== userId && role !== 'ADMIN') throw new ForbiddenException('เฉพาะผู้ดูแลระบบสามารถพิมพ์ป้ายกล่องที่ยังไม่จับคู่ได้');
+    if (role !== 'ADMIN') throw new ForbiddenException('เฉพาะผู้ดูแลระบบสามารถพิมพ์ QR ได้');
+    const device = await this.lookupDevice(id);
     return { id: device.id, name: device.name, mac_address: device.mac_address, setup_path: `/setup/${device.mac_address.toUpperCase()}`, ...setupAccess(device.api_key) };
   }
 
@@ -103,9 +108,9 @@ export class DeviceSetupService {
     });
   }
 
-  async unpair(id: string, userId: string) {
+  async unpair(id: string, userId: string, role = 'PATIENT') {
     return this.prisma.$transaction(async (tx) => {
-      const released = await tx.device.updateMany({ where: { id, user_id: userId }, data: { user_id: null } });
+      const released = await tx.device.updateMany({ where: { id, ...(role === 'ADMIN' ? {} : { user_id: userId }) }, data: { user_id: null } });
       if (!released.count) throw new NotFoundException('ไม่พบอุปกรณ์ที่จับคู่กับบัญชีนี้');
       await tx.deviceSetupSession.deleteMany({ where: { device_id: id } });
       await tx.compartment.updateMany({ where: { device_id: id }, data: { is_active: false, medication_id: null } });

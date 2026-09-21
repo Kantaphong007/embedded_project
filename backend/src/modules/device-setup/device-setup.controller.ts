@@ -36,7 +36,7 @@ export class DeviceSetupController {
   }
 
   @Delete(':id/pairing')
-  unpair(@Param('id') id: string, @Req() req: AccountRequest) { return this.setup.unpair(id, req.user.id); }
+  unpair(@Param('id') id: string, @Req() req: AccountRequest) { return this.setup.unpair(id, req.user.id, req.user.role); }
 }
 
 @Controller('api/device/setup')

@@ -176,7 +176,12 @@ input[type="checkbox"] {
 }
 
 @media print {
-  body:has(.pillbox-print-label) * { visibility: hidden !important; }
+  body:has(.pillbox-print-label) { background: white; min-height: 0; }
+  body:has(.pillbox-print-label) * { visibility: hidden !important; box-shadow: none !important; backdrop-filter: none !important; }
+  body:has(.pillbox-print-label) :is(header, aside, nav),
+  .pillbox-label-page > :not(.pillbox-print-label) { display: none !important; }
+  body:has(.pillbox-print-label) main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  body:has(.pillbox-print-label) #root > * { min-height: 0 !important; background: white !important; }
   body .pillbox-print-label, body .pillbox-print-label * { visibility: visible !important; }
-  .pillbox-print-label { position: absolute; left: 0; top: 0; width: 90mm; margin: 0; break-inside: avoid; }
+  .pillbox-print-label { position: absolute; left: 0; top: 0; width: 90mm; margin: 0 !important; break-inside: avoid; }
 }

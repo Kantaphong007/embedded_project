@@ -1,0 +1,1 @@
+ALTER TABLE "Medication" ADD COLUMN "pill_size_mm" DOUBLE PRECISION;

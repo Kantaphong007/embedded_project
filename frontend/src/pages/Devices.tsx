@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { CompartmentBox } from '../components/CompartmentBox';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Cpu, Wifi, RefreshCw, QrCode, Unplug } from 'lucide-react';
+import { Cpu, Wifi, RefreshCw, Unplug } from 'lucide-react';
 import { deviceSelectionKey, selectedPairedDevice, notifyDevicesChanged } from '../utils/selectedDevice';
 
 export const Devices: React.FC = () => {
@@ -58,7 +58,6 @@ export const Devices: React.FC = () => {
             <div><h2 className="font-bold flex items-center gap-2"><Wifi className={`w-4 h-4 ${dev.status === 'ONLINE' ? 'text-[#567d63]' : 'text-slate-400'}`} />{dev.name}</h2><p className="text-xs font-mono mt-2">MAC: {dev.mac_address}</p><p className="text-xs mt-1">{paired ? `จับคู่แล้ว · ${dev.status}` : 'ยังไม่ได้จับคู่กับบัญชี'}</p></div>
             <div className="flex flex-wrap gap-2 text-xs">
               <Link to={`/setup/${dev.id}`} className="btn-primary">{paired ? 'เปลี่ยน Wi-Fi' : 'ตั้งค่าและจับคู่'}</Link>
-              <Link to={`/devices/${dev.id}/label`} className="btn-secondary flex items-center gap-1"><QrCode className="w-4 h-4" />พิมพ์ QR</Link>
               {paired && <button onClick={() => setUnpairing(dev)} className="btn-secondary flex items-center gap-1 text-rose-700"><Unplug className="w-4 h-4" />ยกเลิกการจับคู่</button>}
             </div>
             {paired && <button disabled={selected?.id === dev.id} onClick={() => {

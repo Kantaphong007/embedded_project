@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PILL_SIZE_OPTIONS, isPillSizeOption } from '../utils/pillSize';
 import { Medication, Schedule } from '../types';
 import { formatThaiTime } from '../utils/formatTime';
 import { Pill, Clock, AlertCircle, FileText, Calendar, Plus, Trash2, AlertTriangle, Check, RefreshCw, Camera, Upload } from 'lucide-react';
@@ -29,6 +30,7 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
   const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
   const [formData, setFormData] = useState<Partial<Medication>>({
     name: '',
+    pill_size_mm: null,
     description: '',
     amount_per_dose: 1,
     meal_timing: undefined,
@@ -322,6 +324,9 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name) return alert('กรุณากรอกชื่อยา');
+    if (formData.pill_size_mm != null && !isPillSizeOption(formData.pill_size_mm)) {
+      return alert('กรุณาเลือกประเภทเม็ดยาจากรายการ หรือเลือกไม่ระบุ');
+    }
     if (!Number.isInteger(formData.amount_per_dose) || formData.amount_per_dose < 1) {
       return alert('กรุณาระบุจำนวนเม็ดเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
     }
@@ -343,7 +348,7 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
           scheduled_time: s.scheduled_time,
           days_of_week: s.days_of_week,
         }));
-      await onSubmit({ ...formData, schedules: schedulePayload });
+      await onSubmit({ ...formData, pill_size_mm: formData.pill_size_mm ?? null, schedules: schedulePayload });
     } finally {
       setLoading(false);
     }
@@ -423,19 +428,39 @@ export const MedicationForm: React.FC<MedicationFormProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-[#142116] mb-1.5">
+            <label htmlFor="medication-name" className="block text-xs font-bold text-[#142116] mb-1.5">
               ชื่อยา (ภาษาอังกฤษเท่านั้น) <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
               required
+              id="medication-name"
               placeholder="เช่น Paracetamol"
               value={formData.name || ''}
               onChange={(e) => handleChange('name', e.target.value)}
               className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold focus:border-[#567d63] focus:outline-none"
             />
+          </div>
+          <div>
+            <label htmlFor="medication-pill-size" className="block text-xs font-bold text-[#142116] mb-1.5">
+              รูปทรงและขนาดเม็ดยา <span className="text-[10px] font-semibold text-[#718272] ml-1">(Optional)</span>
+            </label>
+            <select
+              id="medication-pill-size"
+              aria-describedby="pill-size-help"
+              value={formData.pill_size_mm ?? ''}
+              onChange={(e) => handleChange('pill_size_mm', e.target.value === '' ? null : Number(e.target.value))}
+              className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold focus:border-[#567d63] focus:outline-none"
+            >
+              <option value="">ไม่ระบุ</option>
+              {formData.pill_size_mm != null && !isPillSizeOption(formData.pill_size_mm) && (
+                <option value={formData.pill_size_mm} disabled hidden>ค่าเดิม {formData.pill_size_mm} mm — กรุณาเลือกใหม่</option>
+              )}
+              {PILL_SIZE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+            <p id="pill-size-help" className="mt-1.5 text-[10px] text-[#586759]">เลือกตามรูปทรงและด้านที่กว้างหรือยาวที่สุดของเม็ดยา</p>
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

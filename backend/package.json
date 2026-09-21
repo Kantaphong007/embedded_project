@@ -12,7 +12,9 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
-    "seed:prod": "node dist/prisma/seed.js"
+    "seed:prod": "node dist/prisma/seed.js",
+    "admin:create": "ts-node prisma/create-admin.ts",
+    "admin:create:prod": "node dist/prisma/create-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^10.3.0",

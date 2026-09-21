@@ -1,3 +1,4 @@
+import { pillSizeLabel } from '../utils/pillSize';
 import React, { useState, useEffect } from 'react';
 import { Medication } from '../types';
 import { Modal } from './Modal';
@@ -141,7 +142,7 @@ export const MedicationDetailModal: React.FC<MedicationDetailModalProps> = ({
                   ชื่อยา
                 </label>
                 <div className="w-full px-4 py-2.5 rounded-full bg-white border border-[#d3ded1] text-[#142116] text-xs font-bold flex items-center justify-between">
-                  <span>{medication.name}</span>
+                  <span>{medication.name}{medication.pill_size_mm != null && <span className="ml-2 font-normal text-[#586759]">{pillSizeLabel(medication.pill_size_mm)}</span>}</span>
                   {slotNumber ? (
                     <span className="bg-[#567d63] text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs">
                       ช่องที่ #{slotNumber} (กำลังใช้งาน)

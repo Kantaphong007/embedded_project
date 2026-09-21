@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsDateString, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsInt, IsOptional, IsString, IsIn, Min, ValidateNested } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
 class ScheduleItemDto {
@@ -17,6 +17,11 @@ class ScheduleItemDto {
 export class CreateMedicationDto {
   @IsString()
   name: string;
+
+  @Transform(({ value }) => value === '' ? null : value)
+  @IsIn([8, 13, 15, 25], { message: 'กรุณาเลือกทรงกลมไม่เกิน 8, 13, 15 mm หรือทรงรีไม่เกิน 25 mm' })
+  @IsOptional()
+  pill_size_mm?: number | null;
 
   @IsString()
   @IsOptional()

@@ -18,6 +18,10 @@ export interface Device {
   };
 }
 
+export interface AdminDevice extends Device {
+  user: { id: string; name: string; email: string } | null;
+}
+
 export interface Compartment {
   id: string;
   slot_number: number; // 1, 2, 3
@@ -38,6 +42,7 @@ export interface Schedule {
 export interface Medication {
   id: string;
   name: string;
+  pill_size_mm?: number | null;
   description?: string;
   amount_per_dose: number;
   meal_timing?: 'BEFORE_MEAL' | 'AFTER_MEAL';

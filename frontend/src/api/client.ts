@@ -334,6 +334,18 @@ const buildDailyPlan = (
 };
 
 export const clientApi = {
+  async getAdminDevices(): Promise<import('../types').AdminDevice[]> {
+    const res = await api.get('/admin/devices');
+    return res.data;
+  },
+  async registerDevice(name: string, mac_address: string): Promise<Device> {
+    const res = await api.post('/devices', { name, mac_address });
+    return res.data;
+  },
+  async renameDevice(id: string, name: string): Promise<Device> {
+    const res = await api.patch(`/admin/devices/${encodeURIComponent(id)}`, { name });
+    return res.data;
+  },
   // Auth API
   async login(email: string, password: string) {
     try {

@@ -23,10 +23,26 @@ export class DevicesService {
     });
   }
 
+  async findAllForAdmin(role: string) {
+    if (role !== 'ADMIN') throw new ForbiddenException('เฉพาะผู้ดูแลระบบเท่านั้น');
+    await this.sweepOffline();
+    return this.prisma.device.findMany({
+      select: { ...DEVICE_PUBLIC_SELECT, user: { select: { id: true, name: true, email: true } } },
+      orderBy: { created_at: 'desc' },
+    });
+  }
+
+  async renameForAdmin(id: string, name: string, role: string) {
+    if (role !== 'ADMIN') throw new ForbiddenException('เฉพาะผู้ดูแลระบบเท่านั้น');
+    const device = await this.prisma.device.findUnique({ where: { id }, select: { id: true } });
+    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+    return this.prisma.device.update({ where: { id }, data: { name }, select: DEVICE_PUBLIC_SELECT });
+  }
+
   async findAll(userId: string, role: string) {
     await this.sweepOffline();
     return this.prisma.device.findMany({
-      where: { OR: [{ user_id: userId }, ...(role === 'ADMIN' ? [{ user_id: null }] : [])] },
+      where: { user_id: userId },
       select: {
         ...DEVICE_PUBLIC_SELECT,
         medications: { where: { user_id: userId } },

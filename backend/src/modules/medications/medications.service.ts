@@ -47,6 +47,7 @@ export class MedicationsService {
     return this.prisma.medication.create({
       data: {
         name: dto.name,
+        pill_size_mm: dto.pill_size_mm,
         description: dto.description,
         amount_per_dose: dto.amount_per_dose ?? 1.0,
         meal_timing: dto.meal_timing || null,
@@ -96,6 +97,7 @@ export class MedicationsService {
       data: {
         user_id: account.id,
         name: dto.name,
+        pill_size_mm: dto.pill_size_mm,
         description: dto.description,
         amount_per_dose: dto.amount_per_dose,
         meal_timing: dto.meal_timing,

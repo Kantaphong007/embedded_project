@@ -88,6 +88,7 @@ model Medication {
   user_id                  String?
   user                     User?        @relation(fields: [user_id], references: [id], onDelete: SetNull)
   name                     String      // ชื่อยา
+  pill_size_mm             Float?      // หมวดเม็ดยา: 8/13/15 = ทรงกลมไม่เกินขนาดนี้, 25 = ทรงรีไม่เกิน 25 mm (ไม่บังคับ)
   description              String?     // สรรพคุณ / รายละเอียดเพิ่มเติม
   amount_per_dose          Float       @default(1.0) // รับประทานครั้งละ ___ เม็ด/แคปซูล
   meal_timing              String?     // BEFORE_MEAL (ก่อนอาหาร), AFTER_MEAL (หลังอาหาร)

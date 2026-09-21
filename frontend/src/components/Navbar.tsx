@@ -16,7 +16,8 @@ import {
   User,
   CheckCircle2,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  ShieldCheck
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -24,9 +25,11 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [deviceStatus, setDeviceStatus] = useState<'LOADING' | 'ONLINE' | 'OFFLINE' | 'EMPTY' | 'UNKNOWN'>('LOADING');
 
   useEffect(() => {
+    if (isAdmin) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
 
@@ -50,7 +53,7 @@ export const Navbar: React.FC = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [user?.id]);
+  }, [user?.id, isAdmin]);
 
   const statusDisplay = {
     LOADING: { label: 'กำลังตรวจสอบ', color: 'bg-slate-100 text-slate-600 border-slate-200', icon: Activity },
@@ -66,7 +69,9 @@ export const Navbar: React.FC = () => {
     navigate('/login');
   };
 
-  const navItems = [
+  const navItems = isAdmin ? [
+    { name: 'จัดการกล่องทั้งหมด', path: '/admin/devices', icon: ShieldCheck },
+  ] : [
     {
       name: 'หน้าหลัก',
       path: '/',
@@ -88,7 +93,7 @@ export const Navbar: React.FC = () => {
       icon: Pill,
     },
     {
-      name: 'ฮาร์ดแวร์ ESP32',
+      name: 'กล่องยาของฉัน',
       path: '/devices',
       icon: Cpu,
     },
@@ -105,6 +110,7 @@ export const Navbar: React.FC = () => {
           <span className="font-bold text-[#162218] text-sm tracking-tight">Smart Pill Box</span>
         </div>
         <button
+          aria-label={mobileOpen ? 'ปิดเมนู' : 'เปิดเมนู'}
           onClick={() => setMobileOpen(!mobileOpen)}
           className="btn-circle !w-9 !h-9"
         >
@@ -132,7 +138,7 @@ export const Navbar: React.FC = () => {
           <nav className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.path;
+              const isActive = location.pathname === item.path || (isAdmin && (location.pathname.startsWith('/admin/devices/') || /^\/devices\/[^/]+\/label$/.test(location.pathname)));
               return (
                 <NavLink
                   key={item.path}
@@ -153,7 +159,7 @@ export const Navbar: React.FC = () => {
 
         {/* User Profile & System Status */}
         <div className="space-y-3">
-          <div className="p-3.5 rounded-2xl bg-[#f2f6f1] border border-[#e0eae0] space-y-2">
+          {!isAdmin && <div className="p-3.5 rounded-2xl bg-[#f2f6f1] border border-[#e0eae0] space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#546456] flex items-center gap-1.5 text-[11px]">
                 <Activity className="w-3.5 h-3.5 text-[#567d63]" />
@@ -168,7 +174,7 @@ export const Navbar: React.FC = () => {
                 {statusDisplay.label}
               </span>
             </div>
-          </div>
+          </div>}
 
           {user && (
             <div className="p-3 rounded-2xl bg-white border border-[#d5ded3] flex items-center justify-between shadow-2xs">
@@ -179,6 +185,7 @@ export const Navbar: React.FC = () => {
                 <div className="overflow-hidden">
                   <p className="text-xs font-bold text-[#142116] truncate">{user.name}</p>
                   <p className="text-[10px] text-[#58685a] truncate">{user.email}</p>
+                  <p className="text-[10px] font-bold text-[#567d63]">{user.role === 'ADMIN' ? 'ผู้ดูแลระบบ' : 'ผู้ใช้ทั่วไป'}</p>
                 </div>
               </div>
               <button
@@ -199,7 +206,7 @@ export const Navbar: React.FC = () => {
           <div className="bg-white rounded-3xl p-4 shadow-xl space-y-2 border border-[#d5ded3]">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.path;
+              const isActive = location.pathname === item.path || (isAdmin && (location.pathname.startsWith('/admin/devices/') || /^\/devices\/[^/]+\/label$/.test(location.pathname)));
               return (
                 <NavLink
                   key={item.path}

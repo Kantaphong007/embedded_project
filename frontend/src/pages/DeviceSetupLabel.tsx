@@ -21,7 +21,7 @@ export const DeviceSetupLabel: React.FC = () => {
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     return qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true });
   }, [url]);
-  return <div className="max-w-xl mx-auto space-y-5">
+  return <div className="pillbox-label-page max-w-xl mx-auto space-y-5">
     <h1 className="text-xl font-bold">สติกเกอร์ QR สำหรับกล่องยา</h1>
     {error && <p role="alert" className="text-rose-700">{error}</p>}
     {!label && !error && <p role="status">กำลังสร้าง QR...</p>}
@@ -46,6 +46,6 @@ export const DeviceSetupLabel: React.FC = () => {
       </div>
       <button onClick={() => window.print()} className="btn-primary">พิมพ์สติกเกอร์ / บันทึก PDF</button>
     </>}
-    <Link to="/devices" className="block text-sm underline">กลับหน้าฮาร์ดแวร์</Link>
+    <Link to="/admin/devices" className="block text-sm underline">กลับหน้าจัดการกล่องทั้งหมด</Link>
   </div>;
 };

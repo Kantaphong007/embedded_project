@@ -1,3 +1,4 @@
+import { pillSizeLabel } from '../utils/pillSize';
 import React, { useState, useEffect } from 'react';
 import { clientApi } from '../api/client';
 import { Medication } from '../types';
@@ -177,6 +178,7 @@ export const Medications: React.FC = () => {
                             title="คลิกเพื่อดูรายละเอียด"
                           >
                             {med.name}
+                            {med.pill_size_mm != null && <span className="ml-2 font-normal text-[#586759]">{pillSizeLabel(med.pill_size_mm)}</span>}
                           </div>
                           {med.description && (
                             <div className="text-[11px] text-[#586759] mt-0.5">{med.description}</div>
