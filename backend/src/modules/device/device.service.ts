@@ -60,8 +60,11 @@ export class DeviceService {
    * ชื่อยาสำหรับจอ LCD
    *
    * จอ HD44780 แสดงภาษาไทยไม่ได้ จึงต้องเลือกเฉพาะส่วนที่เป็นอักษรละติน
-   * เช่น "พาราเซตามอล (Paracetamol)" -> "Paracetamol" และตัดให้ไม่เกิน 16 ตัวอักษร
+   * เช่น "พาราเซตามอล (Paracetamol)" -> "Paracetamol"
    * ถ้าชื่อยาไม่มีอักษรละตินเลย ให้ใช้หมายเลขช่องแทนเพื่อไม่ให้จอขึ้นอักขระเพี้ยน
+   *
+   * ส่งได้ถึง 32 ตัวอักษร (ยาวกว่าความกว้างจอ 16) เพราะฝั่งอุปกรณ์เลื่อนข้อความวนได้
+   * ถ้าตัดเหลือ 16 ตั้งแต่ที่นี่ ผู้ใช้จะไม่มีวันเห็นชื่อยาเต็ม
    */
   private lcdName(name: string, slotNumber: number): string {
     const candidates = (name || '')
@@ -70,9 +73,13 @@ export class DeviceService {
       .filter((part) => /[A-Za-z0-9]/.test(part));
 
     const best = candidates.sort((a, b) => b.length - a.length)[0];
+
+    // ชื่อยาที่ไม่มีอักษรละตินเลย (ภาษาไทยล้วน) แสดงบนจอ HD44780 ไม่ได้
+    // จึงใช้หมายเลขช่องแทน ผู้ใช้ดูคู่กับหน้าเว็บที่แสดงชื่อเต็มได้
     if (!best) return `Slot ${slotNumber}`;
 
-    return best.length > 16 ? best.slice(0, 16).trim() : best;
+    // ตัดให้พอดีกับ Slot::name ใน schedule_store.h (34 ไบต์) และ LCD_MARQUEE_MAX_TEXT
+    return best.length > 32 ? best.slice(0, 32).trim() : best;
   }
 
   private startOfDay(date: Date): Date {

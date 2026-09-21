@@ -123,6 +123,12 @@ export const DEVICE_NOTE_LABELS_TH: Record<string, string> = {
   'invalid request': 'พารามิเตอร์ไม่ถูกต้อง',
 };
 
+/** อุปกรณ์แนบจำนวนครั้งที่ผู้ใช้กดเลื่อนมาใน note เช่น "snoozed 2x" */
+export const parseSnoozeCount = (note?: string | null): number => {
+  const match = /snoozed (\d+)x/.exec(note || '');
+  return match ? parseInt(match[1], 10) : 0;
+};
+
 // ---------- ตารางการจ่ายยา (Dispensing Schedule) ----------
 
 export type DayCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
