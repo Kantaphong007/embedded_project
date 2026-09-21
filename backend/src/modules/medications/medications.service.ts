@@ -1,3 +1,5 @@
+import { Account, medicationScope } from '../auth/account-scope';
+import { DEVICE_PUBLIC_SELECT } from '../devices/device-public';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateMedicationDto } from './dto/create-medication.dto';
@@ -7,27 +9,32 @@ import { DeviceSyncMedicationDto } from './dto/device-sync.dto';
 export class MedicationsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll() {
+  async findAll(account: Account) {
     return this.prisma.medication.findMany({
+      where: medicationScope(account),
       include: {
         schedules: true,
-        device: true,
+        device: { select: DEVICE_PUBLIC_SELECT },
         compartment: true,
       },
       orderBy: { created_at: 'desc' },
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, account: Account) {
     const med = await this.prisma.medication.findUnique({
-      where: { id },
-      include: { schedules: true, device: true, compartment: true, intake_logs: true },
+      where: { id, AND: medicationScope(account) },
+      include: { schedules: true, device: { select: DEVICE_PUBLIC_SELECT }, compartment: true, intake_logs: true },
     });
     if (!med) throw new NotFoundException('ไม่พบข้อมูลยาในระบบ');
     return med;
   }
 
-  async create(dto: CreateMedicationDto) {
+  async create(dto: CreateMedicationDto, account: Account) {
+    if (dto.device_id) {
+      const device = await this.prisma.device.findFirst({ where: { id: dto.device_id, user_id: account.id } });
+      if (!device) throw new NotFoundException("ไม่พบกล่องที่จับคู่กับบัญชีนี้");
+    }
     // Build nested schedule create data from DTO and sort chronologically by scheduled_time
     const scheduleData = (dto.schedules || [])
       .map((s) => ({
@@ -57,6 +64,7 @@ export class MedicationsService {
         do_not_use_after: dto.do_not_use_after ? new Date(dto.do_not_use_after) : null,
         rfid_code: dto.rfid_code || null,
         source: 'WEB',
+        user_id: account.id,
         device_id: dto.device_id || null,
         // Auto-create schedules from frontend auto-calculated times
         schedules: {
@@ -67,8 +75,8 @@ export class MedicationsService {
     });
   }
 
-  async update(id: string, dto: CreateMedicationDto) {
-    await this.findOne(id);
+  async update(id: string, dto: CreateMedicationDto, account: Account) {
+    await this.findOne(id, account);
 
     // Delete old schedules and replace with new auto-calculated ones
     await this.prisma.schedule.deleteMany({
@@ -86,6 +94,7 @@ export class MedicationsService {
     return this.prisma.medication.update({
       where: { id },
       data: {
+        user_id: account.id,
         name: dto.name,
         description: dto.description,
         amount_per_dose: dto.amount_per_dose,
@@ -111,8 +120,8 @@ export class MedicationsService {
     });
   }
 
-  async remove(id: string) {
-    await this.findOne(id);
+  async remove(id: string, account: Account) {
+    await this.findOne(id, account);
     return this.prisma.medication.delete({ where: { id } });
   }
 
@@ -131,6 +140,10 @@ export class MedicationsService {
       where: { rfid_code: dto.rfid_code },
       include: { schedules: true, compartment: true },
     });
+
+    if (!device.user_id || (existing && existing.user_id !== device.user_id)) {
+      throw new NotFoundException('ไม่พบยาในบัญชีที่จับคู่กับกล่องนี้');
+    }
 
     if (existing) {
       return this.prisma.medication.update({

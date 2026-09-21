@@ -174,3 +174,9 @@ input[type="checkbox"] {
     background-position: -200% 0;
   }
 }
+
+@media print {
+  body:has(.pillbox-print-label) * { visibility: hidden !important; }
+  body .pillbox-print-label, body .pillbox-print-label * { visibility: visible !important; }
+  .pillbox-print-label { position: absolute; left: 0; top: 0; width: 90mm; margin: 0; break-inside: avoid; }
+}

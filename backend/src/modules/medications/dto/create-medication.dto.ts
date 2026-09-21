@@ -1,5 +1,5 @@
-import { IsArray, IsBoolean, IsDateString, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsDateString, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 
 class ScheduleItemDto {
   @IsString()
@@ -22,7 +22,8 @@ export class CreateMedicationDto {
   @IsOptional()
   description?: string;
 
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   @IsOptional()
   amount_per_dose?: number;
 
@@ -74,9 +75,10 @@ export class CreateMedicationDto {
   @IsOptional()
   take_as_needed?: boolean;
 
+  @Transform(({ value }) => value === '' ? null : value)
   @IsDateString()
   @IsOptional()
-  do_not_use_after?: string;
+  do_not_use_after?: string | null;
 
   @IsString()
   @IsOptional()
@@ -96,4 +98,3 @@ export class CreateMedicationDto {
   @IsOptional()
   schedules?: ScheduleItemDto[];
 }
-

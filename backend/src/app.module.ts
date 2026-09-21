@@ -8,6 +8,7 @@ import { IntakeLogsModule } from './modules/intake-logs/intake-logs.module';
 import { CompartmentsModule } from './modules/compartments/compartments.module';
 import { DeviceModule } from './modules/device/device.module';
 import { HealthModule } from './modules/health/health.module';
+import { DeviceSetupModule } from './modules/device-setup/device-setup.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { HealthModule } from './modules/health/health.module';
     CompartmentsModule,
     DeviceModule,
     HealthModule,
+    DeviceSetupModule,
   ],
 })
 export class AppModule {}

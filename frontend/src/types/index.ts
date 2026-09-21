@@ -1,4 +1,5 @@
 export interface Device {
+  user_id?: string | null;
   id: string;
   mac_address: string;
   api_key?: string;

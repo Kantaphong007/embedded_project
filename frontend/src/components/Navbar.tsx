@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { clientApi } from '../api/client';
+import { selectedPairedDevice } from '../utils/selectedDevice';
 import { 
   Pill, 
   Calendar, 
@@ -12,7 +14,9 @@ import {
   Activity,
   LogOut,
   User,
-  CheckCircle2
+  CheckCircle2,
+  XCircle,
+  AlertCircle
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -20,6 +24,42 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const [deviceStatus, setDeviceStatus] = useState<'LOADING' | 'ONLINE' | 'OFFLINE' | 'EMPTY' | 'UNKNOWN'>('LOADING');
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const refreshStatus = async () => {
+      try {
+        // Match the primary device used by the dashboard; never use demo data here.
+        const devices = await clientApi.getDevices({ allowMock: false });
+        if (!cancelled) setDeviceStatus(selectedPairedDevice(devices, user?.id)?.status ?? 'EMPTY');
+      } catch {
+        if (!cancelled) setDeviceStatus('UNKNOWN');
+      } finally {
+        if (!cancelled) timer = setTimeout(refreshStatus, 15_000);
+      }
+    };
+
+    const refreshNow = () => { clearTimeout(timer); void refreshStatus(); };
+    window.addEventListener('pillbox:devices-changed', refreshNow);
+    void refreshStatus();
+    return () => {
+      window.removeEventListener('pillbox:devices-changed', refreshNow);
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [user?.id]);
+
+  const statusDisplay = {
+    LOADING: { label: 'กำลังตรวจสอบ', color: 'bg-slate-100 text-slate-600 border-slate-200', icon: Activity },
+    ONLINE: { label: 'ONLINE', color: 'bg-[#e1eee0] text-[#1f5c35] border-[#c6dfc3]', icon: CheckCircle2 },
+    OFFLINE: { label: 'OFFLINE', color: 'bg-rose-50 text-rose-600 border-rose-200', icon: XCircle },
+    EMPTY: { label: 'ยังไม่จับคู่', color: 'bg-slate-100 text-slate-600 border-slate-200', icon: Cpu },
+    UNKNOWN: { label: 'ไม่ทราบสถานะ', color: 'bg-amber-50 text-amber-700 border-amber-200', icon: AlertCircle },
+  }[deviceStatus];
+  const StatusIcon = statusDisplay.icon;
 
   const handleLogout = () => {
     logout();
@@ -119,9 +159,13 @@ export const Navbar: React.FC = () => {
                 <Activity className="w-3.5 h-3.5 text-[#567d63]" />
                 ESP32 Status
               </span>
-              <span className="sage-badge flex items-center gap-1 text-[10px]">
-                <CheckCircle2 className="w-3 h-3 text-[#567d63]" />
-                ONLINE
+              <span
+                role="status"
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 font-bold text-[10px] ${statusDisplay.color}`}
+                title="อัปเดตทุก 15 วินาที; ออฟไลน์เมื่ออุปกรณ์ขาดการติดต่อเกิน 3 นาที"
+              >
+                <StatusIcon className="w-3 h-3" />
+                {statusDisplay.label}
               </span>
             </div>
           </div>

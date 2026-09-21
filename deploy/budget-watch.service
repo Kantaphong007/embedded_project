@@ -1,0 +1,15 @@
+[Unit]
+Description=Smart Pill Box monthly budget guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/pillbox/deploy/budget-watch.py
+TimeoutStartSec=150
+User=root
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=pillbox-budget

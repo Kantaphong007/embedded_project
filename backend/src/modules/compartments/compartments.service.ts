@@ -6,10 +6,11 @@ export class CompartmentsService {
   constructor(private prisma: PrismaService) {}
 
   // Get or initialize 3 compartment slots for a device
-  async findByDevice(deviceIdOrMac: string) {
+  async findByDevice(deviceIdOrMac: string, userId: string) {
     // Resolve device by ID or MAC address
     const device = await this.prisma.device.findFirst({
       where: {
+        user_id: userId,
         OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }],
       },
     });
@@ -37,6 +38,7 @@ export class CompartmentsService {
       where: { device_id: device.id },
       include: {
         medication: {
+          where: { user_id: userId },
           include: {
             schedules: true,
           },
@@ -47,59 +49,69 @@ export class CompartmentsService {
   }
 
   // Assign or unassign medication to a compartment slot
-  async updateSlot(deviceIdOrMac: string, slotNumber: number, medicationId: string | null) {
+  async updateSlot(deviceIdOrMac: string, slotNumber: number, medicationId: string | null, userId: string) {
     if (slotNumber < 1 || slotNumber > 3) {
       throw new BadRequestException('กล่องยาอัจฉริยะรองรับช่องใส่ยาเฉพาะช่อง 1, 2, 3 เท่านั้น');
     }
 
-    const device = await this.prisma.device.findFirst({
-      where: {
-        OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }],
-      },
-    });
-
-    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
-
-    // If medicationId provided, check if it's currently in another slot for this device
-    if (medicationId) {
-      const med = await this.prisma.medication.findUnique({
-        where: { id: medicationId },
-      });
-      if (!med) throw new NotFoundException('ไม่พบข้อมูลยาในระบบ');
-
-      // Clear existing slot if this medication is already assigned elsewhere
-      await this.prisma.compartment.updateMany({
+    return this.prisma.$transaction(async (tx) => {
+      const device = await tx.device.findFirst({
         where: {
-          device_id: device.id,
-          medication_id: medicationId,
-        },
-        data: {
-          medication_id: null,
+          user_id: userId,
+          OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }],
         },
       });
-    }
 
-    // Upsert target slot
-    return this.prisma.compartment.upsert({
-      where: {
-        device_id_slot_number: {
+      if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+      const owned = await tx.device.updateMany({ where: { id: device.id, user_id: userId }, data: { user_id: userId } });
+      if (!owned.count) throw new NotFoundException('ไม่พบอุปกรณ์ที่จับคู่กับบัญชีนี้');
+
+      // If medicationId provided, check if it's currently in another slot for this device
+      if (medicationId) {
+        const med = await tx.medication.findUnique({
+          where: { id: medicationId, user_id: userId },
+        });
+        if (!med) throw new NotFoundException('ไม่พบข้อมูลยาในระบบ');
+
+        // Clear existing slot if this medication is already assigned elsewhere
+        await tx.compartment.updateMany({
+          where: {
+            device_id: device.id,
+            medication_id: medicationId,
+          },
+          data: {
+            medication_id: null,
+          },
+        });
+      }
+
+      if (medicationId) {
+        await tx.medication.update({ where: { id: medicationId, user_id: userId }, data: { device_id: device.id } });
+      }
+
+      // Upsert target slot
+      return tx.compartment.upsert({
+        where: {
+          device_id_slot_number: {
+            device_id: device.id,
+            slot_number: slotNumber,
+          },
+        },
+        update: {
+          medication_id: medicationId || null,
+        },
+        create: {
           device_id: device.id,
           slot_number: slotNumber,
+          medication_id: medicationId || null,
         },
-      },
-      update: {
-        medication_id: medicationId || null,
-      },
-      create: {
-        device_id: device.id,
-        slot_number: slotNumber,
-        medication_id: medicationId || null,
-      },
-      include: {
-        medication: {
-          include: { schedules: true },
+        include: {
+          medication: {
+            where: { user_id: userId },
+            include: { schedules: true },
+          },
         },
-      },
+      });
     });
   }
 
@@ -107,37 +119,43 @@ export class CompartmentsService {
    * ปิด/เปิดช่องชั่วคราวโดยไม่ต้องเอายาออก
    * ช่องที่ปิดอยู่จะถูกส่งไปให้ ESP32 เป็น active=false เครื่องจะไม่ปลุกและไม่จ่ายยาช่องนั้น
    */
-  async toggleActive(deviceIdOrMac: string, slotNumber: number, isActive: boolean) {
+  async toggleActive(deviceIdOrMac: string, slotNumber: number, isActive: boolean, userId: string) {
     if (slotNumber < 1 || slotNumber > 3) {
       throw new BadRequestException('กล่องยาอัจฉริยะรองรับช่องใส่ยาเฉพาะช่อง 1, 2, 3 เท่านั้น');
     }
 
-    const device = await this.prisma.device.findFirst({
-      where: {
-        OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }],
-      },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const device = await tx.device.findFirst({
+        where: {
+          user_id: userId,
+          OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }],
+        },
+      });
 
-    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+      if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
+      const owned = await tx.device.updateMany({ where: { id: device.id, user_id: userId }, data: { user_id: userId } });
+      if (!owned.count) throw new NotFoundException('ไม่พบอุปกรณ์ที่จับคู่กับบัญชีนี้');
 
-    return this.prisma.compartment.upsert({
-      where: {
-        device_id_slot_number: {
+      return tx.compartment.upsert({
+        where: {
+          device_id_slot_number: {
+            device_id: device.id,
+            slot_number: slotNumber,
+          },
+        },
+        update: { is_active: isActive },
+        create: {
           device_id: device.id,
           slot_number: slotNumber,
+          is_active: isActive,
         },
-      },
-      update: { is_active: isActive },
-      create: {
-        device_id: device.id,
-        slot_number: slotNumber,
-        is_active: isActive,
-      },
-      include: {
-        medication: {
-          include: { schedules: true },
+        include: {
+          medication: {
+            where: { user_id: userId },
+            include: { schedules: true },
+          },
         },
-      },
+      });
     });
   }
 }

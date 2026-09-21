@@ -1,9 +1,10 @@
+import { AccountRequest } from '../auth/account-scope';
 import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards } from '@nestjs/common';
 import { MedicationsService } from './medications.service';
 import { CreateMedicationDto } from './dto/create-medication.dto';
 import { DeviceSyncMedicationDto } from './dto/device-sync.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ApiKeyGuard } from '../auth/api-key.guard';
+import { DeviceAuthGuard } from '../device/device-auth.guard';
 
 @Controller('api/medications')
 export class MedicationsController {
@@ -14,38 +15,38 @@ export class MedicationsController {
    * ถ้ายังไม่มียานี้ในระบบจะสร้างรายการร่างไว้ให้ผู้ใช้ไปกรอกรายละเอียดบนเว็บต่อ
    */
   @Post('device-sync')
-  @UseGuards(ApiKeyGuard)
+  @UseGuards(DeviceAuthGuard)
   deviceSync(@Body() dto: DeviceSyncMedicationDto, @Req() req: { device?: { id: string } }) {
     return this.medicationsService.deviceSync(dto, req.device?.id);
   }
 
   @Get()
   @UseGuards(JwtAuthGuard)
-  findAll() {
-    return this.medicationsService.findAll();
+  findAll(@Req() req: AccountRequest) {
+    return this.medicationsService.findAll(req.user);
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  findOne(@Param('id') id: string) {
-    return this.medicationsService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: AccountRequest) {
+    return this.medicationsService.findOne(id, req.user);
   }
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  create(@Body() dto: CreateMedicationDto) {
-    return this.medicationsService.create(dto);
+  create(@Body() dto: CreateMedicationDto, @Req() req: AccountRequest) {
+    return this.medicationsService.create(dto, req.user);
   }
 
   @Put(':id')
   @UseGuards(JwtAuthGuard)
-  update(@Param('id') id: string, @Body() dto: CreateMedicationDto) {
-    return this.medicationsService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: CreateMedicationDto, @Req() req: AccountRequest) {
+    return this.medicationsService.update(id, dto, req.user);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
-  remove(@Param('id') id: string) {
-    return this.medicationsService.remove(id);
+  remove(@Param('id') id: string, @Req() req: AccountRequest) {
+    return this.medicationsService.remove(id, req.user);
   }
 }

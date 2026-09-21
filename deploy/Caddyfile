@@ -3,6 +3,7 @@
 
 {
 	email {$ACME_EMAIL}
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
 }
 
 {$DOMAIN} {
@@ -20,9 +21,5 @@
 		file_server
 	}
 
-	# ไม่บันทึก API key ของอุปกรณ์ลง log
-	log {
-		output stdout
-		format console
-	}
+	# ไม่เปิด access log เพื่อไม่เก็บ API key ใน header/query ของอุปกรณ์.
 }

@@ -1,3 +1,5 @@
+import { Account, medicationScope } from '../auth/account-scope';
+import { DEVICE_PUBLIC_SELECT } from '../devices/device-public';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateScheduleDto } from './dto/create-schedule.dto';
@@ -14,7 +16,7 @@ const MATCH_WINDOW_MINUTES = 120;
 const MEDICATION_INCLUDE = {
   medication: {
     include: {
-      device: true,
+      device: { select: DEVICE_PUBLIC_SELECT },
       compartment: true,
     },
   },
@@ -53,9 +55,9 @@ export class SchedulesService {
     return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
   }
 
-  private async assertMedicationExists(medication_id: string) {
+  private async assertMedicationExists(medication_id: string, account: Account) {
     const med = await this.prisma.medication.findUnique({
-      where: { id: medication_id },
+      where: { id: medication_id, AND: medicationScope(account) },
       select: { id: true },
     });
     if (!med) throw new NotFoundException('ไม่พบข้อมูลยาที่ต้องการตั้งเวลาในระบบ');
@@ -71,13 +73,13 @@ export class SchedulesService {
   // ---------- Queries ----------
 
   /** ตารางการจ่ายยาทั้งหมด (รองรับตัวกรอง ยา / อุปกรณ์ / วัน / คำค้น / การอยู่ในช่องจ่ายยา) */
-  async findAll(query: QueryScheduleDto = {}) {
+  async findAll(query: QueryScheduleDto, account: Account) {
     const where: any = {};
 
     if (query.medication_id) where.medication_id = query.medication_id;
     if (query.day) where.days_of_week = { contains: query.day };
 
-    const medicationWhere: any = {};
+    const medicationWhere: any = { ...medicationScope(account) };
     if (query.device_id) medicationWhere.device_id = query.device_id;
     // "อยู่ในกล่อง" นับเฉพาะช่องที่เปิดใช้งานอยู่ ช่องที่ถูกปิดถือว่ายังจ่ายไม่ได้
     if (query.placement === 'IN_BOX') medicationWhere.compartment = { is: { is_active: true } };
@@ -99,17 +101,17 @@ export class SchedulesService {
     return this.sortByTime(schedules);
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, account: Account) {
     const schedule = await this.prisma.schedule.findUnique({
-      where: { id },
+      where: { id, medication: medicationScope(account) },
       include: MEDICATION_INCLUDE,
     });
     if (!schedule) throw new NotFoundException('ไม่พบมื้อยาที่ระบุในระบบ');
     return schedule;
   }
 
-  async findByMedication(medication_id: string) {
-    await this.assertMedicationExists(medication_id);
+  async findByMedication(medication_id: string, account: Account) {
+    await this.assertMedicationExists(medication_id, account);
     const schedules = await this.prisma.schedule.findMany({
       where: { medication_id },
       include: MEDICATION_INCLUDE,
@@ -121,8 +123,8 @@ export class SchedulesService {
    * ตารางการจ่ายยารายสัปดาห์: 1 แถว = 1 เวลา, 1 ช่อง = มื้อยาของวันนั้น
    * ใช้แสดงผลหน้า "ตารางการจ่ายยาทั้งหมด" บนเว็บ
    */
-  async getTimetable(query: QueryScheduleDto = {}) {
-    const schedules = await this.findAll(query);
+  async getTimetable(query: QueryScheduleDto, account: Account) {
+    const schedules = await this.findAll(query, account);
 
     const timeKeys = Array.from(new Set(schedules.map((s) => s.scheduled_time))).sort(
       (a, b) => this.toMinutes(a) - this.toMinutes(b),
@@ -186,14 +188,14 @@ export class SchedulesService {
    * แผนการจ่ายยาของวันที่ระบุ (ค่าเริ่มต้น = วันนี้)
    * จับคู่มื้อยากับ IntakeLog จริงเพื่อสรุปสถานะรายมื้อ
    */
-  async getDailyPlan(dateStr?: string, query: QueryScheduleDto = {}) {
+  async getDailyPlan(dateStr: string | undefined, query: QueryScheduleDto, account: Account) {
     const baseDate = dateStr ? new Date(dateStr) : new Date();
     if (isNaN(baseDate.getTime())) {
       throw new NotFoundException('รูปแบบวันที่ไม่ถูกต้อง');
     }
 
     const dayCode = this.dayCodeOf(baseDate);
-    const schedules = await this.findAll({ ...query, day: dayCode });
+    const schedules = await this.findAll({ ...query, day: dayCode }, account);
 
     const startOfDay = new Date(baseDate);
     startOfDay.setHours(0, 0, 0, 0);
@@ -201,7 +203,7 @@ export class SchedulesService {
     endOfDay.setHours(23, 59, 59, 999);
 
     const logs = await this.prisma.intakeLog.findMany({
-      where: { timestamp: { gte: startOfDay, lte: endOfDay } },
+      where: { medication: medicationScope(account), timestamp: { gte: startOfDay, lte: endOfDay } },
       orderBy: { timestamp: 'asc' },
     });
 
@@ -292,8 +294,8 @@ export class SchedulesService {
 
   // ---------- Mutations ----------
 
-  async create(dto: CreateScheduleDto) {
-    await this.assertMedicationExists(dto.medication_id);
+  async create(dto: CreateScheduleDto, account: Account) {
+    await this.assertMedicationExists(dto.medication_id, account);
     return this.prisma.schedule.create({
       data: {
         medication_id: dto.medication_id,
@@ -305,8 +307,8 @@ export class SchedulesService {
     });
   }
 
-  async update(id: string, dto: UpdateScheduleDto) {
-    await this.findOne(id);
+  async update(id: string, dto: UpdateScheduleDto, account: Account) {
+    await this.findOne(id, account);
     return this.prisma.schedule.update({
       where: { id },
       data: {
@@ -318,8 +320,8 @@ export class SchedulesService {
     });
   }
 
-  async remove(id: string) {
-    await this.findOne(id);
+  async remove(id: string, account: Account) {
+    await this.findOne(id, account);
     return this.prisma.schedule.delete({ where: { id } });
   }
 }

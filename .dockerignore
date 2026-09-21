@@ -4,4 +4,6 @@
 **/.env.*
 !**/.env.example
 .git
+deploy/*.local
+**/__pycache__
 .gitignore

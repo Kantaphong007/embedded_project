@@ -1,3 +1,5 @@
+import { Account, medicationScope } from '../auth/account-scope';
+import { DEVICE_PUBLIC_SELECT } from '../devices/device-public';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateIntakeLogDto } from './dto/create-intake-log.dto';
@@ -12,7 +14,7 @@ export class IntakeLogsService {
    */
   async create(dto: CreateIntakeLogDto, authenticatedDeviceId?: string) {
     const deviceId = await this.resolveDeviceId(dto.device_id, authenticatedDeviceId);
-    const medicationId = await this.resolveMedicationId(dto.medication_id);
+    const medicationId = await this.resolveMedicationId(dto.medication_id, deviceId);
 
     const parsed = dto.timestamp ? new Date(dto.timestamp) : new Date();
     const timestamp = isNaN(parsed.getTime()) ? new Date() : parsed;
@@ -30,7 +32,7 @@ export class IntakeLogsService {
       },
       include: {
         medication: true,
-        device: true,
+        device: { select: DEVICE_PUBLIC_SELECT },
       },
     });
   }
@@ -70,28 +72,30 @@ export class IntakeLogsService {
     return created.id;
   }
 
-  private async resolveMedicationId(medicationIdOrRfid: string) {
+  private async resolveMedicationId(medicationIdOrRfid: string, deviceId: string) {
+    const device = await this.prisma.device.findUnique({ where: { id: deviceId } });
+    if (!device?.user_id) throw new NotFoundException("กล่องยังไม่ได้จับคู่");
     const med = await this.prisma.medication.findFirst({
-      where: { OR: [{ id: medicationIdOrRfid }, { rfid_code: medicationIdOrRfid }] },
+      where: { user_id: device.user_id, OR: [{ id: medicationIdOrRfid }, { rfid_code: medicationIdOrRfid }] },
       select: { id: true },
     });
     if (!med) throw new NotFoundException('ไม่พบข้อมูลยาที่ตรงกับรหัสที่ส่งมา');
     return med.id;
   }
 
-  async updateStatus(id: string, status: string) {
-    const log = await this.prisma.intakeLog.findUnique({ where: { id } });
+  async updateStatus(id: string, status: string, account: Account) {
+    const log = await this.prisma.intakeLog.findUnique({ where: { id, medication: medicationScope(account) } });
     if (!log) throw new NotFoundException('ไม่พบประวัติการจ่ายยาที่ระบุ');
 
     return this.prisma.intakeLog.update({
       where: { id },
       data: { status: status.toUpperCase() },
-      include: { medication: true, device: true },
+      include: { medication: true, device: { select: DEVICE_PUBLIC_SELECT } },
     });
   }
 
-  async findAll(startDate?: string, endDate?: string, medicationId?: string) {
-    const where: any = {};
+  async findAll(account: Account, startDate?: string, endDate?: string, medicationId?: string) {
+    const where: any = { medication: medicationScope(account) };
 
     if (startDate || endDate) {
       where.timestamp = {};
@@ -111,13 +115,13 @@ export class IntakeLogsService {
       where,
       include: {
         medication: true,
-        device: true,
+        device: { select: DEVICE_PUBLIC_SELECT },
       },
       orderBy: { timestamp: 'desc' },
     });
   }
 
-  async getSummaryToday() {
+  async getSummaryToday(account: Account) {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
@@ -126,6 +130,7 @@ export class IntakeLogsService {
 
     const todayLogs = await this.prisma.intakeLog.findMany({
       where: {
+        medication: medicationScope(account),
         timestamp: {
           gte: startOfDay,
           lte: endOfDay,

@@ -61,6 +61,25 @@ curl https://<โดเมนของคุณ>/api/health
 
 ## สร้างผู้ใช้และอุปกรณ์ชุดแรก
 
+ผู้ใช้สมัครบัญชี PATIENT ได้จากหน้า login รวมถึงเมื่อสแกน QR ของกล่อง
+รายการยา ตารางยา ประวัติ และคำสั่งถูกจำกัดตามเจ้าของบัญชี บัญชี ADMIN ยังคงสร้างโดยผู้ดูแล
+ต้องรัน migrations ทั้ง device_setup และ account_commands ก่อนเปิด backend ใหม่
+หน้าเว็บ production ไม่แสดงบัญชี demo และไม่ใช้ข้อมูลจำลองเมื่อ API ล้มเหลว
+
+Compose ตั้ง `TZ=Asia/Bangkok` ให้ backend เพื่อให้ตารางยารายวันตรงกับเวลาไทย
+API ประวัติการจ่ายยาต้องใช้ JWT ส่วนการส่งผลจากอุปกรณ์ต้องใช้ API key
+เมื่อฐานข้อมูลไม่พร้อม `/api/health` จะตอบ HTTP 503
+
+ตรวจ build และการยืนยันตัวตนก่อน deploy:
+
+```bash
+cd backend
+npm run build
+node test/deployment-smoke.cjs
+```
+
+การทดสอบนี้ใช้ฐานข้อมูลจำลองและเปิด HTTP เฉพาะ localhost ชั่วคราว
+
 ```bash
 docker compose exec \
   -e SEED_USER_EMAIL=you@example.com \

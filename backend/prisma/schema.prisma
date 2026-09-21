@@ -20,6 +20,7 @@ model User {
   updated_at  DateTime     @updatedAt
   devices     Device[]
   medications Medication[]
+  setup_sessions DeviceSetupSession[]
 }
 
 model Device {
@@ -44,6 +45,23 @@ model Device {
   intake_logs  IntakeLog[]
   compartments Compartment[]
   commands     DeviceCommand[]
+  setup_sessions DeviceSetupSession[]
+}
+
+// Short-lived authorizations created after web login and redeemed by the actual device.
+// Wi-Fi SSIDs and passwords are never sent to or stored by this server.
+model DeviceSetupSession {
+  id          String   @id @default(uuid())
+  token_hash  String   @unique
+  device_id   String
+  device      Device   @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  user_id     String
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  expires_at  DateTime
+  consumed_at DateTime?
+  created_at  DateTime @default(now())
+
+  @@index([device_id, expires_at])
 }
 
 // ช่องใส่ยาในกล่องยาอัจฉริยะ (จำกัด 3 ช่องต่อเครื่อง)
@@ -139,6 +157,7 @@ model IntakeLog {
 
 /// คำสั่งที่เว็บฝากไว้ให้ ESP32 มารับตอน sync (ESP32 อยู่หลัง NAT จึง push ตรงไม่ได้)
 model DeviceCommand {
+  user_id       String?   // Account that queued this command; retained across device transfers.
   id            String    @id @default(uuid())
   device_id     String
   device        Device    @relation(fields: [device_id], references: [id], onDelete: Cascade)

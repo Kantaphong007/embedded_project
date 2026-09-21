@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Pill, ShieldCheck, ArrowRight, UserPlus, LogIn, Lock, Mail, User, RefreshCw } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isRegister, setIsRegister] = useState(false);
-  const [email, setEmail] = useState('patient@example.com');
-  const [password, setPassword] = useState('123456');
-  const [name, setName] = useState('คุณสมชาย ใจดี');
+  const [email, setEmail] = useState(import.meta.env.DEV ? 'patient@example.com' : '');
+  const [password, setPassword] = useState(import.meta.env.DEV ? '123456' : '');
+  const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +24,8 @@ export const LoginPage: React.FC = () => {
       } else {
         await login(email, password);
       }
-      navigate('/');
+      const destination = location.state?.from || new URLSearchParams(location.search).get('returnTo');
+      navigate(typeof destination === 'string' && destination.startsWith('/') && !destination.startsWith('//') && !destination.includes('\\') ? destination : '/', { replace: true });
     } catch (err: any) {
       setError(err?.response?.data?.message || 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ');
     } finally {
@@ -144,7 +146,7 @@ export const LoginPage: React.FC = () => {
           </form>
 
           {/* Demo Login Shortcut */}
-          {!isRegister && (
+          {import.meta.env.DEV && !isRegister && (
             <div className="pt-3 border-t border-[#e1ebe0] text-center">
               <p className="text-[11px] text-[#586759] font-mono">Demo: patient@example.com / 123456</p>
             </div>
