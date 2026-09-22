@@ -31,13 +31,12 @@ export const DeviceSetupLabel: React.FC = () => {
         <div className="w-56 max-w-full mx-auto" role="img" aria-label="QR สำหรับล็อกอินและตั้งค่า Wi-Fi" dangerouslySetInnerHTML={{ __html: svg }} />
         <p className="font-bold">สแกน → ล็อกอิน → ตั้งค่า Wi-Fi</p>
         <p className="text-xs break-all">{url}</p>
-        <div className="border-t border-black pt-3 text-sm space-y-1"><p>Wi-Fi Setup: <strong className="font-mono break-all">{label.ssid}</strong></p><p>รหัส Wi-Fi Setup: <strong className="font-mono">{label.password}</strong></p></div>
-        <p className="text-xs">กด CONFIRM ค้างขณะเปิดเครื่อง 3 วินาที<br />หน้า Setup: http://192.168.4.1</p>
+        <p className="text-xs">กดปุ่มเขียว (รับยา) ค้างขณะเปิดเครื่อง 3 วินาที<br />ดูชื่อ Wi-Fi และรหัสผ่านบนจอ LCD<br />หน้า Setup: http://192.168.4.1</p>
       </div>
-      <p className="text-xs text-[#586759]">QR ใช้ URL เว็บไซต์ที่กำลังเปิดอยู่ ให้พิมพ์จากโดเมนจริงที่มือถือเข้าถึงได้ รหัสบนป้ายใช้เชื่อม Wi-Fi Setup เท่านั้น</p>
+      <p className="text-xs text-[#586759]">QR ใช้ URL เว็บไซต์ที่กำลังเปิดอยู่ ให้พิมพ์จากโดเมนจริงที่มือถือเข้าถึงได้</p>
       <div className="sage-panel p-4 space-y-2">
         <p className="text-sm font-bold">สร้าง QR ด้วยเครื่องมืออื่น</p>
-        <p className="text-xs">คัดลอกลิงก์นี้ไปสร้าง QR ได้เลย ลิงก์มี MAC ของกล่องนี้แล้ว และควรพิมพ์ชื่อกับรหัส Wi-Fi Setup บนฉลากด้วย</p>
+        <p className="text-xs">คัดลอกลิงก์นี้ไปสร้าง QR ได้เลย ลิงก์มี MAC ของกล่องนี้แล้ว ชื่อ Wi-Fi และรหัสผ่านดูได้บนจอ LCD ของกล่องเมื่อเข้าโหมดตั้งค่า</p>
         <p className="text-xs font-mono break-all select-all">{url}</p>
         <button className="btn-secondary" onClick={async () => {
           try { await navigator.clipboard.writeText(url); setCopied(true); }
