@@ -140,6 +140,7 @@ export class DeviceService {
           name: '',
           full_name: '',
           amount_per_dose: 0,
+          pill_size_mm: null,
           meal_timing: null,
           doses: [] as SyncDose[],
         };
@@ -178,6 +179,8 @@ export class DeviceService {
         name: this.lcdName(med.name, c.slot_number),
         full_name: med.name,
         amount_per_dose: med.amount_per_dose,
+        // กล่องใช้เลือกช่องปล่อยยาบนจาน: 8/13/15 = ทรงกลม, 25 = ทรงรี/แคปซูล, null = ไม่ระบุ
+        pill_size_mm: med.pill_size_mm ?? null,
         meal_timing: med.meal_timing,
         doses,
       };
