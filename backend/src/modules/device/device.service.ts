@@ -12,10 +12,15 @@ import { CreateDispenseCommandDto } from './dto/dispense-command.dto';
 export const GRACE_MINUTES = 30;
 /** ช่วงเวลาที่ยอมให้จับคู่ log กับมื้อยาหนึ่งๆ */
 const MATCH_WINDOW_MINUTES = 120;
-/** รอบ polling ปกติของ ESP32 */
-const POLL_INTERVAL_SEC = 60;
+/**
+ * รอบ polling ปกติของ ESP32
+ *
+ * แก้ตารางบนเว็บแล้วจอของกล่องต้องเปลี่ยนภายในไม่กี่วินาที (เดิม 60 วินาที ผู้ใช้เห็นว่าไม่อัปเดต)
+ * กล่องคุยกับ server ใน task เบื้องหลัง การถามถี่จึงไม่ทำให้ปุ่มหรือจอค้าง
+ */
+const POLL_INTERVAL_SEC = 5;
 /** ถ้ามีคำสั่งค้างอยู่ ให้เครื่องกลับมาถามถี่ขึ้น */
-const POLL_INTERVAL_BUSY_SEC = 5;
+const POLL_INTERVAL_BUSY_SEC = 2;
 /** คำสั่งที่ส่งไปแล้วแต่ไม่มีผลกลับใน 15 นาที ถือว่าหมดอายุ */
 const COMMAND_TTL_MINUTES = 15;
 /** ไม่ได้ยินจากเครื่องเกินเท่านี้ ถือว่าออฟไลน์ */
@@ -209,11 +214,24 @@ export class DeviceService {
   }
 
   /** ลายนิ้วมือของตารางยา ให้ firmware รู้ว่าตารางเปลี่ยนโดยไม่ต้องเทียบทีละมื้อ */
-  private configVersion(slots: { slot: number; active: boolean; medication_id: string | null; amount_per_dose: number; doses: SyncDose[] }[]): string {
+  private configVersion(
+    slots: {
+      slot: number;
+      active: boolean;
+      medication_id: string | null;
+      name: string;
+      amount_per_dose: number;
+      pill_size_mm: number | null;
+      meal_timing: string | null;
+      doses: SyncDose[];
+    }[],
+  ): string {
+    // ต้องครอบทุกอย่างที่กล่องแสดงหรือใช้ ไม่งั้นแก้ชื่อยาหรือขนาดยาแล้วเวอร์ชันไม่เปลี่ยน
     const seed = slots
       .map(
         (s) =>
-          `${s.slot}:${s.active ? 1 : 0}:${s.medication_id ?? '-'}:${s.amount_per_dose}:` +
+          `${s.slot}:${s.active ? 1 : 0}:${s.medication_id ?? '-'}:${s.name}:${s.amount_per_dose}:` +
+          `${s.pill_size_mm ?? '-'}:${s.meal_timing ?? '-'}:` +
           s.doses.map((d) => `${d.schedule_id}@${d.time}`).join('|'),
       )
       .join(';');

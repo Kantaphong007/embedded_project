@@ -42,3 +42,21 @@ test('no size entered, or a slot the account does not own, is sent as null (box 
   // ต้องไม่รั่วขนาดยาของบัญชีอื่นออกไปทาง sync
   assert.equal(slots[2].medication_id, null);
 });
+
+test('the box is told to poll within a few seconds, so web edits reach the LCD quickly', async () => {
+  const f = fixture(device => [{ slot_number: 1, is_active: true, medication: med('a', device.user_id) }]);
+  const { next_poll_sec } = await f.service.sync(f.device);
+  assert.ok(next_poll_sec <= 5, `next_poll_sec=${next_poll_sec}`);
+});
+
+test('config_version changes when anything the box shows or uses changes', async () => {
+  const version = async extra => {
+    const f = fixture(device => [{ slot_number: 1, is_active: true, medication: med('a', device.user_id, extra) }]);
+    return (await f.service.sync(f.device)).config_version;
+  };
+  const base = await version({ pill_size_mm: 8 });
+  assert.equal(await version({ pill_size_mm: 8 }), base);             // same data, same version
+  assert.notEqual(await version({ pill_size_mm: 25 }), base);         // size picks the hole
+  assert.notEqual(await version({ pill_size_mm: 8, name: 'Renamed' }), base);  // name is on the LCD
+  assert.notEqual(await version({ pill_size_mm: 8, meal_timing: 'AFTER_MEAL' }), base);
+});
