@@ -1,3 +1,4 @@
+import { isTestIntake } from './intake-note';
 import { Account, medicationScope } from '../auth/account-scope';
 import { DEVICE_PUBLIC_SELECT } from '../devices/device-public';
 import { Injectable, NotFoundException } from '@nestjs/common';
@@ -141,10 +142,11 @@ export class IntakeLogsService {
     });
 
     const countOf = (...statuses: string[]) =>
-      todayLogs.filter((l) => statuses.includes(l.status)).length;
+      todayLogs.filter((l) => !isTestIntake(l) && statuses.includes(l.status)).length;
 
     return {
-      todayCount: todayLogs.length,
+      todayCount: todayLogs.filter(l => !isTestIntake(l)).length,
+      testCount: todayLogs.filter(isTestIntake).length,
       dispensedCount: countOf('DISPENSED'),
       takenLateCount: countOf('TAKEN_LATE'),
       missedCount: countOf('MISSED'),

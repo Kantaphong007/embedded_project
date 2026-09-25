@@ -1,8 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 /** Telemetry ที่ ESP32 แนบมาตอนขอ sync (ทุก field เป็น optional เพื่อให้ firmware รุ่นเก่ายังเรียกได้) */
 export class SyncDeviceDto {
+  /** Test history only completes schedules on devices explicitly running simulation. */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  dry_run?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(32)

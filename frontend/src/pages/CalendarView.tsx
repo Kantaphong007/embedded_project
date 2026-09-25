@@ -1,12 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { clientApi } from '../api/client';
-import { IntakeLog, Medication } from '../types';
+import React, { useState } from 'react';
+import { useIntakeHistory } from '../hooks/useIntakeHistory';
+import { intakePresentation, isTestIntake, summarizeIntakes } from '../utils/intakeStatus';
 import { formatThaiTimestamp } from '../utils/formatTime';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { CustomSelect } from '../components/CustomSelect';
-import { EmptyState } from '../components/EmptyState';
 import { 
-  Calendar as CalendarIcon, 
   Filter, 
   ChevronLeft, 
   ChevronRight, 
@@ -15,37 +13,17 @@ import {
   Clock, 
   Info,
   CalendarDays,
-  Activity,
-  Award
+  Activity
 } from 'lucide-react';
 
 export const CalendarView: React.FC = () => {
-  const [intakeLogs, setIntakeLogs] = useState<IntakeLog[]>([]);
-  const [medications, setMedications] = useState<Medication[]>([]);
+  const { intakeLogs, medications, loading, error, lastUpdated } = useIntakeHistory();
   const [selectedMedId, setSelectedMedId] = useState<string>('ALL');
-  const [loading, setLoading] = useState(true);
   const [currentDate, setCurrentDate] = useState(new Date());
   
   // Selected date state (default to today)
   const today = new Date();
   const [selectedDate, setSelectedDate] = useState<Date>(today);
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        const [logs, meds] = await Promise.all([
-          clientApi.getIntakeLogs(),
-          clientApi.getMedications(),
-        ]);
-        setIntakeLogs(logs);
-        setMedications(meds);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, []);
 
   const filteredLogs = selectedMedId === 'ALL'
     ? intakeLogs
@@ -76,10 +54,7 @@ export const CalendarView: React.FC = () => {
     return logDate.getFullYear() === year && logDate.getMonth() === month;
   });
 
-  const totalMonthDispensed = monthLogs.filter((l) => l.status === 'DISPENSED').length;
-  const totalMonthMissed = monthLogs.filter((l) => l.status === 'MISSED').length;
-  const totalMonthTotal = totalMonthDispensed + totalMonthMissed;
-  const complianceRate = totalMonthTotal > 0 ? Math.round((totalMonthDispensed / totalMonthTotal) * 100) : 100;
+  const monthSummary = summarizeIntakes(monthLogs);
 
   // Logs for currently selected date
   const selectedDayLogs = filteredLogs.filter((l) => {
@@ -97,15 +72,18 @@ export const CalendarView: React.FC = () => {
       <div className="pb-2 border-b border-[#d5ded3]">
         <h1 className="text-2xl font-bold text-[#142116] tracking-tight flex items-center gap-2">
           <CalendarDays className="w-6 h-6 text-[#567d63]" />
-          ปฏิทินบันทึกประวัติการทานยา (Dispensary Calendar)
+          ปฏิทินบันทึกการจ่ายยา
         </h1>
         <p className="text-xs text-[#586759] mt-0.5">
-          ติดตามประวัติการทานยาในแต่ละวัน ดูสถิติวินัยการทานยา และตรวจสอบรายการยาทุกมื้อ
+          แสดงผลที่กล่องรายงาน แยกการทดสอบออกจากการจ่ายจริง อัปเดตอัตโนมัติทุก 15 วินาที
         </p>
       </div>
 
+      {error && <p role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{error}</p>}
+      {lastUpdated && <p role="status" className="text-xs text-[#586759]">อัปเดตล่าสุด {formatThaiTimestamp(lastUpdated.toISOString())}</p>}
+
       {/* Control Bar Panel (Month Nav + Filter) */}
-      <div className="sage-panel p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="sage-panel p-4 flex flex-wrap items-center justify-between gap-4">
         {/* Month Navigator */}
         <div className="flex items-center gap-3">
           <button
@@ -131,13 +109,15 @@ export const CalendarView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
           <span className="sage-badge flex items-center gap-1.5 font-mono">
             <CheckCircle2 className="w-3.5 h-3.5 text-[#567d63]" />
-            จ่ายยาแล้ว {totalMonthDispensed} ครั้ง
+            จ่ายจริง {monthSummary.dispensed} ครั้ง (ช้า {monthSummary.late})
           </span>
           <span className="px-3 py-1 rounded-full bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca] flex items-center gap-1.5 font-mono">
             <XCircle className="w-3.5 h-3.5 text-rose-600" />
-            ข้าม {totalMonthMissed} ครั้ง
+            เลยเวลา {monthSummary.missed} · ข้าม {monthSummary.skipped} · ล้มเหลว {monthSummary.failed}
           </span>
         </div>
+
+        <span className="text-xs text-violet-900 bg-violet-100 px-3 py-1 rounded-full">ทดสอบ {monthSummary.tests} ครั้ง · ไม่นับเป็นการจ่ายจริง</span>
 
         {/* Medication Filter */}
         <div className="w-full sm:w-56">
@@ -198,8 +178,6 @@ export const CalendarView: React.FC = () => {
                     );
                   });
 
-                  const dispensedCount = dayLogs.filter((l) => l.status === 'DISPENSED').length;
-                  const missedCount = dayLogs.filter((l) => l.status === 'MISSED').length;
 
                   return (
                     <div
@@ -233,16 +211,9 @@ export const CalendarView: React.FC = () => {
                         {dayLogs.map((log) => (
                           <span
                             key={log.id}
-                            className={`w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full transition-transform hover:scale-125 ${
-                              log.status === 'DISPENSED'
-                                ? isSelected
-                                  ? 'bg-white'
-                                  : 'bg-[#2bb36d]'
-                                : isSelected
-                                ? 'bg-[#ffb0b0]'
-                                : 'bg-rose-500'
-                            }`}
-                            title={`${log.medication?.name || 'รายการยา'}: ${log.status === 'DISPENSED' ? 'ทานสำเร็จ' : 'ข้ามเวลา'}`}
+                            className={`w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full ring-1 ring-white ${intakePresentation(log).dot}`}
+                            title={`${log.medication?.name || 'รายการยา'}: ${intakePresentation(log).label}`}
+                            aria-label={`${log.medication?.name || 'รายการยา'}: ${intakePresentation(log).label}`}
                           />
                         ))}
                       </div>
@@ -276,27 +247,17 @@ export const CalendarView: React.FC = () => {
               <div className="py-8 text-center space-y-2">
                 <Info className="w-8 h-8 text-[#728273] mx-auto opacity-60" />
                 <p className="text-xs text-[#728273] italic">
-                  ไม่มีประวัติการทานยาในวันที่ {selectedDate.getDate()} {monthNames[selectedDate.getMonth()]}
+                  ไม่มีประวัติการจ่ายยาในวันที่ {selectedDate.getDate()} {monthNames[selectedDate.getMonth()]}
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
                 {selectedDayLogs.map((log) => (
                   <div key={log.id} className="p-3.5 rounded-2xl bg-[#f2f6f1] border border-[#e1ebe0] space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-xs text-[#142116]">{log.medication?.name || 'รายการยา'}</span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono flex items-center gap-1 ${
-                        log.status === 'DISPENSED'
-                          ? 'bg-[#e1eee0] text-[#1f5c35] border border-[#c6dfc3]'
-                          : log.status === 'DISPENSING'
-                          ? 'bg-[#fff6e5] text-[#8a5d14] border border-[#f7e0b5] animate-pulse'
-                          : 'bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca]'
-                      }`}>
-                        {log.status === 'DISPENSED'
-                          ? 'จ่ายยาสำเร็จ'
-                          : log.status === 'DISPENSING'
-                          ? 'กำลังจ่ายยา...'
-                          : 'ข้าม'}
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${intakePresentation(log).badge}`}>
+                        {intakePresentation(log).label}
                       </span>
                     </div>
 
@@ -305,10 +266,12 @@ export const CalendarView: React.FC = () => {
                         <Clock className="w-3 h-3 text-[#567d63]" />
                         {formatThaiTimestamp(log.timestamp)}
                       </span>
-                      {log.medication?.amount_per_dose && (
-                        <span>ครั้งละ {log.medication.amount_per_dose} เม็ด</span>
+                      {(log.amount ?? log.medication?.amount_per_dose) != null && (
+                        <span>จำนวนที่สั่ง {log.amount ?? log.medication?.amount_per_dose} เม็ด</span>
                       )}
                     </div>
+                    {isTestIntake(log) && <p className="text-xs font-semibold text-violet-900">การทดสอบระบบ ไม่มีการจ่ายยาจริง</p>}
+                    {log.note && !isTestIntake(log) && <p className="text-xs text-[#586759] break-words">รายละเอียดจากกล่อง: {log.note}</p>}
                   </div>
                 ))}
               </div>

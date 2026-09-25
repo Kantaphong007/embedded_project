@@ -1,3 +1,4 @@
+import { intakePresentation, isRealDispensed, isTestIntake } from '../utils/intakeStatus';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { selectedPairedDevice } from '../utils/selectedDevice';
@@ -116,11 +117,11 @@ export const Dashboard: React.FC = () => {
   const activeMedications = medications.filter((m) => activeMedicationIds.has(m.id));
 
   const todayDispensedCount = intakeLogs.filter(
-    (l) => l.status === 'DISPENSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
+    (l) => isRealDispensed(l) && new Date(l.timestamp).toDateString() === new Date().toDateString()
   ).length;
 
   const todayMissedCount = intakeLogs.filter(
-    (l) => l.status === 'MISSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
+    (l) => !isTestIntake(l) && l.status === 'MISSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
   ).length;
 
   return (
@@ -237,7 +238,7 @@ export const Dashboard: React.FC = () => {
                     (l) => l.medication_id === med.id && l.status === 'DISPENSING' && new Date(l.timestamp).toDateString() === new Date().toDateString()
                   );
                   const isDone = intakeLogs.some(
-                    (l) => l.medication_id === med.id && l.status === 'DISPENSED' && new Date(l.timestamp).toDateString() === new Date().toDateString()
+                    (l) => l.medication_id === med.id && isRealDispensed(l) && new Date(l.timestamp).toDateString() === new Date().toDateString()
                   );
                   const cmp = compartments.find((c) => c.medication_id === med.id);
 
@@ -355,22 +356,16 @@ export const Dashboard: React.FC = () => {
               <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
                 {intakeLogs.slice(0, 10).map((log) => {
                   const logMedName = log.medication?.name || 'รายการยา';
-                  let statusBadgeClass = 'bg-[#ffebe9] text-[#b91c1c] border border-[#fecaca]';
-                  let statusText = 'ข้าม';
-                  let isDispensingLog = log.status === 'DISPENSING';
-
-                  if (log.status === 'DISPENSED') {
-                    statusBadgeClass = 'bg-[#e1eee0] text-[#1f5c35] border border-[#c6dfc3]';
-                    statusText = 'จ่ายยาสำเร็จ';
-                  } else if (log.status === 'DISPENSING') {
-                    statusBadgeClass = 'bg-[#fff6e5] text-[#8a5d14] border border-[#f7e0b5] animate-pulse';
-                    statusText = 'กำลังจ่ายยา...';
-                  }
+                  const presentation = intakePresentation(log);
+                  const statusBadgeClass = `border ${presentation.badge}`;
+                  const statusText = presentation.label;
+                  const isDispensingLog = log.status === 'DISPENSING' && !isTestIntake(log);
 
                   return (
                     <div key={log.id} className="p-3 rounded-2xl bg-[#f2f6f1] border border-[#e1ebe0] flex items-center justify-between text-xs">
                       <div>
                         <div className="font-bold text-[#142116]">{logMedName}</div>
+                        {isTestIntake(log) && <p className="text-violet-900 text-[11px]">ทดสอบระบบ ไม่มีการจ่ายยาจริง</p>}
                         <div className="text-[11px] text-[#586759] font-mono mt-0.5">
                           {formatThaiTimestamp(log.timestamp)}
                         </div>

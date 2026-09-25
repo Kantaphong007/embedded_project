@@ -1,3 +1,4 @@
+import { isTestIntake } from '../utils/intakeStatus';
 import axios from 'axios';
 import {
   Device,
@@ -250,7 +251,7 @@ const buildDailyPlan = (
   const isFutureDay = startOfDay.getTime() > now.getTime();
   const dayLogs = logs.filter((l) => {
     const t = new Date(l.timestamp).getTime();
-    return t >= startOfDay.getTime() && t <= endOfDay.getTime();
+    return !isTestIntake(l) && t >= startOfDay.getTime() && t <= endOfDay.getTime();
   });
   const usedLogIds = new Set<string>();
 
@@ -461,14 +462,9 @@ export const clientApi = {
 
   // Intake Logs API (ESP32 POST & Frontend GET)
   async getIntakeLogs(startDate?: string, endDate?: string, medicationId?: string): Promise<IntakeLog[]> {
-    try {
-      const params = { startDate, endDate, medicationId };
-      const res = await api.get('/intake-logs', { params });
-      return res.data;
-    } catch (e) {
-      if (import.meta.env.PROD) throw e;
-      return MOCK_INTAKE_LOGS;
-    }
+    const params = { startDate, endDate, medicationId };
+    const res = await api.get('/intake-logs', { params });
+    return res.data;
   },
 
   async postIntakeLog(logData: { device_id: string; medication_id: string; status: string }): Promise<IntakeLog> {

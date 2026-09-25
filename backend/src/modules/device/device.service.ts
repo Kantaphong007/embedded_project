@@ -1,3 +1,4 @@
+import { isTestIntake } from '../intake-logs/intake-note';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Device } from '@prisma/client';
@@ -126,7 +127,7 @@ export class DeviceService {
 
     const todayLogs = await this.prisma.intakeLog.findMany({
       where: { device_id: device.id, timestamp: { gte: startOfDay, lte: endOfDay } },
-      select: { schedule_id: true, medication_id: true, timestamp: true, status: true },
+      select: { schedule_id: true, medication_id: true, timestamp: true, status: true, note: true },
     });
 
     const slots = compartments.map((c) => {
@@ -151,7 +152,7 @@ export class DeviceService {
           scheduledAt.setMinutes(this.toMinutes(s.scheduled_time));
 
           // มื้อนี้มี log แล้วหรือยัง ใช้กันไม่ให้ปลุกซ้ำหลัง ESP32 รีบูตกลางวัน
-          const done = todayLogs.some(
+          const done = todayLogs.filter(l => dto.dry_run === 'true' || !isTestIntake(l)).some(
             (l) =>
               l.schedule_id === s.id ||
               (l.schedule_id === null &&

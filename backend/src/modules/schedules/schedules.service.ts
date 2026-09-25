@@ -1,3 +1,4 @@
+import { isTestIntake } from '../intake-logs/intake-note';
 import { Account, medicationScope } from '../auth/account-scope';
 import { DEVICE_PUBLIC_SELECT } from '../devices/device-public';
 import { Injectable, NotFoundException } from '@nestjs/common';
@@ -220,6 +221,7 @@ export class SchedulesService {
       const candidate = logs
         .filter(
           (l) =>
+            !isTestIntake(l) &&
             l.medication_id === s.medication_id &&
             !usedLogIds.has(l.id) &&
             Math.abs(l.timestamp.getTime() - scheduledAt.getTime()) <=
