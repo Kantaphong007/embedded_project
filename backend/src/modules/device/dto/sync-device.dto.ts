@@ -3,6 +3,16 @@ import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-va
 
 /** Telemetry ที่ ESP32 แนบมาตอนขอ sync (ทุก field เป็น optional เพื่อให้ firmware รุ่นเก่ายังเรียกได้) */
 export class SyncDeviceDto {
+  /**
+   * รูปแบบข้อมูลที่ firmware เข้าใจ
+   *   "1" (หรือไม่ส่ง) = ตารางของวันนี้เท่านั้น แบบเดิม ให้กล่องรุ่นเก่าที่ใช้งานอยู่ทำงานต่อได้
+   *   "2"             = ตารางทั้งสัปดาห์ แต่ละมื้อมี `days` กล่องเก็บไว้ในเครื่องแล้วเลือกมื้อของวันเอง
+   *                     เน็ตหลุดข้ามวันก็ยังเตือนถูกวัน
+   */
+  @IsOptional()
+  @IsIn(['1', '2'])
+  schema?: string;
+
   /** Test history only completes schedules on devices explicitly running simulation. */
   @IsOptional()
   @IsIn(['true', 'false'])

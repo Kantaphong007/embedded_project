@@ -6,12 +6,14 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { Device } from '@prisma/client';
 import { DeviceService } from './device.service';
 import { DeviceAuthGuard } from './device-auth.guard';
 import { SyncDeviceDto } from './dto/sync-device.dto';
+import { WaitDeviceDto } from './dto/wait-device.dto';
 import { DeviceEventBatchDto } from './dto/device-event.dto';
 
 /**
@@ -41,6 +43,23 @@ export class DeviceController {
   @Get('sync')
   syncViaGet(@Req() req: { device: Device }, @Query() query: SyncDeviceDto) {
     return this.deviceService.sync(req.device, query);
+  }
+
+  /**
+   * ถือสายไว้จนมีอะไรเปลี่ยน (ตาราง ยา คำสั่ง มื้อที่กินแล้ว) หรือครบ timeout_sec
+   * กล่องเปิดค้างไว้ตลอด จึงรู้การแก้ไขบนเว็บในไม่ถึงวินาทีโดยไม่ต้องถามรัว
+   */
+  @Get('wait')
+  wait(
+    @Req() req: { device: Device },
+    @Res({ passthrough: true }) res: { on(event: string, listener: () => void): void },
+    @Query() query: WaitDeviceDto,
+  ) {
+    // กล่องตัดสาย (รีบูต Wi-Fi หลุด) ต้องเลิกรอทันที ไม่ปล่อยตัวรอค้างสะสมในหน่วยความจำ
+    // ใช้ close ของ response ไม่ใช่ของ request: request แบบ GET ปิดทันทีที่อ่าน header เสร็จ
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
+    return this.deviceService.wait(req.device, query, abort.signal);
   }
 
   /** เหมือน GET /sync แต่ส่ง telemetry มาใน body ได้ */

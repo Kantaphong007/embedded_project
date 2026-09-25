@@ -5,6 +5,8 @@ import { Device } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DAY_CODES, DayCode } from '../schedules/dto/query-schedule.dto';
 import { SyncDeviceDto } from './dto/sync-device.dto';
+import { WaitDeviceDto } from './dto/wait-device.dto';
+import { ChangeBus, changeBus } from './change-bus';
 import { DeviceEventBatchDto, DeviceEventDto } from './dto/device-event.dto';
 import { CreateDispenseCommandDto } from './dto/dispense-command.dto';
 
@@ -21,6 +23,11 @@ const MATCH_WINDOW_MINUTES = 120;
 const POLL_INTERVAL_SEC = 5;
 /** ถ้ามีคำสั่งค้างอยู่ ให้เครื่องกลับมาถามถี่ขึ้น */
 const POLL_INTERVAL_BUSY_SEC = 2;
+/**
+ * กล่องรุ่นที่เก็บตารางในเครื่อง (schema 2) รู้การเปลี่ยนแปลงทันทีผ่าน /wait อยู่แล้ว
+ * sync เต็มรอบนี้มีไว้เป็นตาข่ายรองรับ เผื่อการแจ้งเตือนหายระหว่างทาง
+ */
+const FULL_SYNC_INTERVAL_SEC = 300;
 /** คำสั่งที่ส่งไปแล้วแต่ไม่มีผลกลับใน 15 นาที ถือว่าหมดอายุ */
 const COMMAND_TTL_MINUTES = 15;
 /** ไม่ได้ยินจากเครื่องเกินเท่านี้ ถือว่าออฟไลน์ */
@@ -34,11 +41,15 @@ type SyncDose = {
   minutes: number;
   label: string | null;
   done: boolean;
+  /** schema 2: วันที่ต้องกิน เช่น "MON,WED,FRI" หรือ "" = ทุกวัน */
+  days?: string;
 };
 
 @Injectable()
 export class DeviceService {
   private readonly logger = new Logger(DeviceService.name);
+  /** เปลี่ยนได้ในเทสต์ ปกติใช้ตัวเดียวกับที่ Prisma เคาะ */
+  bus: ChangeBus = changeBus;
 
   constructor(private prisma: PrismaService) {}
 
@@ -119,19 +130,51 @@ export class DeviceService {
       },
     });
 
+    const { slots, dayCode, tzOffset, configVersion, stateVersion } = await this.snapshot(updated, dto, now);
+    const commands = updated.user_id ? await this.claimCommands(device.id, updated.user_id, now) : [];
+    const weekly = dto.schema === '2';
+
+    return {
+      ok: true,
+      server_time: now.toISOString(),
+      utc_epoch: Math.floor(now.getTime() / 1000),
+      // epoch ที่บวก timezone แล้ว: firmware เขียนลง DS1307 ได้ตรงๆ โดยไม่ต้องคำนวณเอง
+      local_epoch: Math.floor(now.getTime() / 1000) + tzOffset * 60,
+      tz_offset_minutes: tzOffset,
+      day_of_week: dayCode,
+      device: {
+        id: updated.id,
+        name: updated.name,
+        grace_minutes: GRACE_MINUTES,
+      },
+      next_poll_sec: commands.length ? POLL_INTERVAL_BUSY_SEC : weekly ? FULL_SYNC_INTERVAL_SEC : POLL_INTERVAL_SEC,
+      config_version: configVersion,
+      // เปลี่ยนเมื่อสิ่งที่กล่องเห็นเปลี่ยน กล่องส่งค่านี้กลับมาที่ /wait
+      state_version: stateVersion,
+      slots,
+      commands,
+    };
+  }
+
+  /**
+   * สิ่งที่กล่องควรเห็นตอนนี้ ใช้ร่วมกันระหว่าง sync กับ wait เวอร์ชันจึงคำนวณตรงกันเสมอ
+   * ไม่เขียนอะไรลงฐานข้อมูล (wait เรียกซ้ำได้โดยไม่มีผลข้างเคียง)
+   */
+  private async snapshot(updated: Device, dto: SyncDeviceDto, now: Date) {
+    const weekly = dto.schema === '2';
     const tzOffset = updated.timezone_offset ?? 420;
     const dayCode = this.dayCodeOf(now);
     const startOfDay = this.startOfDay(now);
     const endOfDay = new Date(startOfDay.getTime() + 24 * 3600 * 1000 - 1);
 
     const compartments = await this.prisma.compartment.findMany({
-      where: { device_id: device.id },
+      where: { device_id: updated.id },
       include: { medication: { include: { schedules: true } } },
       orderBy: { slot_number: 'asc' },
     });
 
     const todayLogs = await this.prisma.intakeLog.findMany({
-      where: { device_id: device.id, timestamp: { gte: startOfDay, lte: endOfDay } },
+      where: { device_id: updated.id, timestamp: { gte: startOfDay, lte: endOfDay } },
       select: { schedule_id: true, medication_id: true, timestamp: true, status: true, note: true },
     });
 
@@ -152,13 +195,14 @@ export class DeviceService {
       }
 
       const doses: SyncDose[] = med.schedules
-        .filter((s) => this.matchesDay(s.days_of_week, dayCode))
+        .filter((s) => weekly || this.matchesDay(s.days_of_week, dayCode))
         .map((s) => {
           const scheduledAt = new Date(startOfDay);
           scheduledAt.setMinutes(this.toMinutes(s.scheduled_time));
 
           // มื้อนี้มี log แล้วหรือยัง ใช้กันไม่ให้ปลุกซ้ำหลัง ESP32 รีบูตกลางวัน
-          const done = todayLogs.filter(l => dto.dry_run === 'true' || !isTestIntake(l)).some(
+          // มื้อที่ไม่ใช่ของวันนี้ (มีเฉพาะ schema 2) ยังไม่ถึงวัน จึงยังไม่ถือว่ากินแล้ว
+          const done = this.matchesDay(s.days_of_week, dayCode) && todayLogs.filter(l => dto.dry_run === 'true' || !isTestIntake(l)).some(
             (l) =>
               l.schedule_id === s.id ||
               (l.schedule_id === null &&
@@ -173,6 +217,7 @@ export class DeviceService {
             minutes: this.toMinutes(s.scheduled_time),
             label: s.label,
             done,
+            ...(weekly ? { days: this.normalizeDays(s.days_of_week) } : {}),
           };
         })
         .sort((a, b) => a.minutes - b.minutes);
@@ -191,26 +236,67 @@ export class DeviceService {
       };
     });
 
-    const commands = updated.user_id ? await this.claimCommands(device.id, updated.user_id, now) : [];
+    const configVersion = this.configVersion(slots);
+    const stateVersion = this.stateVersion(configVersion, slots, tzOffset, dayCode);
+    return { slots, dayCode, tzOffset, configVersion, stateVersion };
+  }
 
-    return {
-      ok: true,
-      server_time: now.toISOString(),
-      utc_epoch: Math.floor(now.getTime() / 1000),
-      // epoch ที่บวก timezone แล้ว: firmware เขียนลง DS1307 ได้ตรงๆ โดยไม่ต้องคำนวณเอง
-      local_epoch: Math.floor(now.getTime() / 1000) + tzOffset * 60,
-      tz_offset_minutes: tzOffset,
-      day_of_week: dayCode,
-      device: {
-        id: updated.id,
-        name: updated.name,
-        grace_minutes: GRACE_MINUTES,
-      },
-      next_poll_sec: commands.length ? POLL_INTERVAL_BUSY_SEC : POLL_INTERVAL_SEC,
-      config_version: this.configVersion(slots),
-      slots,
-      commands,
-    };
+  /**
+   * ถือสายไว้จนกว่าสิ่งที่กล่องเห็นจะเปลี่ยน มีคำสั่งใหม่ หรือหมดเวลา
+   * ถ้า state ที่กล่องถือมาเก่าอยู่แล้ว ตอบทันทีโดยไม่ต้องรอ
+   */
+  async wait(device: Device, dto: WaitDeviceDto = {}, signal?: AbortSignal) {
+    const timeoutMs = Math.min(Math.max(dto.timeout_sec ?? 20, 1), 25) * 1000;
+    const deadline = Date.now() + timeoutMs;
+
+    // ระหว่างรอก็ถือว่าออนไลน์ หน้าเว็บจะไม่ขึ้นว่ากล่องหลุด
+    await this.prisma.device.update({ where: { id: device.id }, data: { status: 'ONLINE', last_seen_at: new Date() } });
+
+    for (;;) {
+      // จดรุ่นก่อนตรวจ การเปลี่ยนที่เกิดระหว่างตรวจจะทำให้ waitForChange คืนทันที ไม่หลุดรอบ
+      const generation = this.bus.generation;
+      const current = await this.peek(device.id, dto);
+      if (current.pendingCommands > 0 || current.stateVersion !== dto.state) {
+        return { ok: true, changed: true, state_version: current.stateVersion, pending_commands: current.pendingCommands };
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0 || signal?.aborted) {
+        return { ok: true, changed: false, state_version: current.stateVersion, pending_commands: 0 };
+      }
+      await this.bus.waitForChange(generation, remaining, signal);
+    }
+  }
+
+  /** สถานะปัจจุบันของกล่องแบบไม่เขียนอะไรเลย (ไม่รับคำสั่งแทนกล่อง ไม่แก้ last_seen) */
+  private async peek(deviceId: string, dto: WaitDeviceDto) {
+    const device = await this.prisma.device.findUnique({ where: { id: deviceId } });
+    if (!device) throw new NotFoundException('ไม่พบอุปกรณ์');
+    const { stateVersion } = await this.snapshot(device, { schema: '2', dry_run: dto.dry_run }, new Date());
+    // นับเฉพาะ PENDING: คำสั่งที่ SENT แล้วถูกส่งซ้ำทุก sync จนกล่องรายงานผล
+    // ถ้านับ SENT ด้วย wait จะตอบ "เปลี่ยน" ตลอด แล้วกล่องจะวนถามรัวไม่หยุด
+    const pendingCommands = device.user_id
+      ? await this.prisma.deviceCommand.count({
+          where: { device_id: deviceId, user_id: device.user_id, status: 'PENDING' },
+        })
+      : 0;
+    return { stateVersion, pendingCommands };
+  }
+
+  /** เปลี่ยนเมื่อมื้อไหนถูกบันทึกว่ากินแล้วด้วย (ญาติกดบนเว็บ) กล่องต้องหยุดเตือนมื้อนั้น */
+  private stateVersion(configVersion: string, slots: { doses: SyncDose[] }[], tzOffset: number, dayCode: string): string {
+    const done = slots
+      .flatMap((s) => s.doses.filter((d) => d.done).map((d) => d.schedule_id))
+      .sort()
+      .join(',');
+    return createHash('sha1').update(`${configVersion}|${done}|${tzOffset}|${dayCode}`).digest('hex').slice(0, 8);
+  }
+
+  /** รูปแบบเดียวกันเสมอ เรียงตามสัปดาห์ "" = ทุกวัน (ตรงกับ matchesDay ที่ไม่ระบุ = ทุกวัน) */
+  private normalizeDays(daysOfWeek: string | null): string {
+    if (!daysOfWeek) return '';
+    const parsed = new Set(daysOfWeek.split(',').map((d) => d.trim().toUpperCase()));
+    const days = DAY_CODES.filter((d) => parsed.has(d));
+    return days.length === 0 || days.length === DAY_CODES.length ? '' : days.join(',');
   }
 
   /** ลายนิ้วมือของตารางยา ให้ firmware รู้ว่าตารางเปลี่ยนโดยไม่ต้องเทียบทีละมื้อ */
@@ -232,7 +318,7 @@ export class DeviceService {
         (s) =>
           `${s.slot}:${s.active ? 1 : 0}:${s.medication_id ?? '-'}:${s.name}:${s.amount_per_dose}:` +
           `${s.pill_size_mm ?? '-'}:${s.meal_timing ?? '-'}:` +
-          s.doses.map((d) => `${d.schedule_id}@${d.time}`).join('|'),
+          s.doses.map((d) => `${d.schedule_id}@${d.time}${d.days !== undefined ? '#' + d.days : ''}`).join('|'),
       )
       .join(';');
     return createHash('sha1').update(seed).digest('hex').slice(0, 8);
