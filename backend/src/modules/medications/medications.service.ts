@@ -77,12 +77,7 @@ export class MedicationsService {
   }
 
   async update(id: string, dto: CreateMedicationDto, account: Account) {
-    await this.findOne(id, account);
-
-    // Delete old schedules and replace with new auto-calculated ones
-    await this.prisma.schedule.deleteMany({
-      where: { medication_id: id },
-    });
+    const current = await this.findOne(id, account);
 
     const scheduleData = (dto.schedules || [])
       .map((s) => ({
@@ -91,6 +86,35 @@ export class MedicationsService {
         days_of_week: s.days_of_week || 'MON,TUE,WED,THU,FRI,SAT,SUN',
       }))
       .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time));
+
+    // มื้อที่เวลาเดิมต้องเป็นมื้อเดิม (id เดิม) ห้ามลบแล้วสร้างใหม่
+    // ประวัติการกินยาและกล่องอ้างมื้อด้วย id ถ้า id เปลี่ยน มื้อที่กินไปแล้ววันนี้จะกลายเป็น "ยังไม่กิน"
+    // แล้วกล่องเตือนซ้ำ ผู้ป่วยอาจได้ยาซ้ำ แค่แก้ชื่อยาก็เกิดได้
+    const unmatched = Array.isArray(current.schedules) ? [...current.schedules] : [];
+    const toCreate: typeof scheduleData = [];
+    for (const wanted of scheduleData) {
+      // เวลาและวันตรงกันก่อน (มื้อเวลาเดียวกันคนละวันจะได้ไม่สลับ id กัน) แล้วค่อยดูแค่เวลา
+      let index = unmatched.findIndex(
+        (s) => s.scheduled_time === wanted.scheduled_time && s.days_of_week === wanted.days_of_week,
+      );
+      if (index < 0) index = unmatched.findIndex((s) => s.scheduled_time === wanted.scheduled_time);
+      if (index < 0) {
+        toCreate.push(wanted);
+        continue;
+      }
+      const [kept] = unmatched.splice(index, 1);
+      if (kept.label !== wanted.label || kept.days_of_week !== wanted.days_of_week) {
+        await this.prisma.schedule.update({
+          where: { id: kept.id },
+          data: { label: wanted.label, days_of_week: wanted.days_of_week },
+        });
+      }
+    }
+    if (unmatched.length > 0) {
+      await this.prisma.schedule.deleteMany({
+        where: { medication_id: id, id: { in: unmatched.map((s) => s.id) } },
+      });
+    }
 
     return this.prisma.medication.update({
       where: { id },
@@ -113,9 +137,9 @@ export class MedicationsService {
         avoid_milk_antacids: dto.avoid_milk_antacids,
         take_as_needed: dto.take_as_needed,
         do_not_use_after: dto.do_not_use_after ? new Date(dto.do_not_use_after) : null,
-        // Re-create schedules from new auto-calculated times
+        // เพิ่มเฉพาะมื้อที่เวลาใหม่ มื้อเดิมถูกเก็บไว้ด้านบนแล้ว
         schedules: {
-          create: scheduleData,
+          create: toCreate,
         },
       },
       include: { schedules: true },
