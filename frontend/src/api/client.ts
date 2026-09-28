@@ -668,26 +668,7 @@ export const clientApi = {
 
   // ---------- คำสั่งถึงฮาร์ดแวร์ ----------
 
-  /**
-   * สั่งให้กล่องยาจ่ายยาช่องที่ระบุ
-   *
-   * ESP32 อยู่หลัง NAT จึง push ตรงไม่ได้ ระบบจึงฝากคำสั่งไว้ที่ server
-   * แล้วเครื่องจะมารับตอน sync รอบถัดไป (ปกติภายใน 60 วินาที)
-   * สถานะจะเปลี่ยนจาก PENDING -> SENT -> DONE/FAILED เมื่อเครื่องรายงานผลกลับมา
-   */
-  async dispenseOnDevice(
-    deviceId: string,
-    slotNumber: number,
-    amount?: number,
-    scheduleId?: string,
-  ): Promise<DeviceCommand> {
-    const res = await api.post(`/devices/${deviceId}/dispense`, {
-      slot_number: slotNumber,
-      ...(amount ? { amount } : {}),
-      ...(scheduleId ? { schedule_id: scheduleId } : {}),
-    });
-    return res.data;
-  },
+  // ไม่มีการสั่งจ่ายยาจากเว็บ: ยาออกจากกล่องได้เฉพาะตอนมีคนกดปุ่มเขียวอยู่หน้ากล่อง
 
   /** ประวัติคำสั่งล่าสุดและสถานะว่าเครื่องรับไปทำหรือยัง */
   async getDeviceCommands(deviceId: string, limit = 20): Promise<DeviceCommand[]> {

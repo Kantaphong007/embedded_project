@@ -13,7 +13,6 @@ import {
 import { DevicesService } from './devices.service';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { DeviceService } from '../device/device.service';
-import { CreateDispenseCommandDto } from '../device/dto/dispense-command.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { DeviceOwnerGuard } from './device-owner.guard';
 
@@ -47,15 +46,8 @@ export class DevicesController {
     return this.devicesService.updateStatus(id, status, req.user.id);
   }
 
-  /**
-   * สั่งจ่ายยาทันทีจากเว็บ
-   * ESP32 อยู่หลัง NAT จึง push ตรงไม่ได้ ระบบจึงเก็บคำสั่งไว้ให้เครื่องมารับตอน sync รอบถัดไป
-   */
-  @Post(':id/dispense')
-  @UseGuards(DeviceOwnerGuard)
-  dispense(@Param('id') id: string, @Body() dto: CreateDispenseCommandDto, @Req() req: { user: { id: string } }) {
-    return this.deviceService.queueCommand(id, dto, req.user.id);
-  }
+  // ไม่มีการสั่งจ่ายยาจากเว็บ: ยาออกจากกล่องได้เฉพาะตอนมีคนกดปุ่มเขียวรับมื้อที่ถึงเวลาอยู่หน้ากล่อง
+  // (เดิมมี POST :id/dispense คนที่ไม่ได้อยู่หน้ากล่องสั่งยาออกมาวางทิ้งไว้ได้โดยไม่มีใครรับจริง)
 
   /** ประวัติคำสั่งและสถานะว่าเครื่องรับไปทำหรือยัง */
   @Get(':id/commands')

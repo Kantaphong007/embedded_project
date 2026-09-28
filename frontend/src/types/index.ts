@@ -104,12 +104,12 @@ export interface IntakeLog {
 export interface DeviceCommand {
   id: string;
   device_id: string;
-  type: 'DISPENSE' | 'BUZZ' | 'CANCEL' | 'SYNC_TIME';
+  type: 'DISPENSE' | 'BUZZ' | 'CANCEL' | 'SYNC_TIME';  // DISPENSE มีได้แค่ในประวัติเก่า (เลิกสั่งจ่ายจากเว็บแล้ว)
   slot_number?: number | null;
   medication_id?: string | null;
   schedule_id?: string | null;
   amount: number;
-  status: 'PENDING' | 'SENT' | 'DONE' | 'FAILED' | 'EXPIRED';
+  status: 'PENDING' | 'SENT' | 'DONE' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
   note?: string | null;
   result?: string | null;
   created_at: string;

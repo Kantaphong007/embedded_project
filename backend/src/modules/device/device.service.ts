@@ -8,7 +8,6 @@ import { SyncDeviceDto } from './dto/sync-device.dto';
 import { WaitDeviceDto } from './dto/wait-device.dto';
 import { ChangeBus, changeBus } from './change-bus';
 import { DeviceEventBatchDto, DeviceEventDto } from './dto/device-event.dto';
-import { CreateDispenseCommandDto } from './dto/dispense-command.dto';
 
 /** ผ่อนผันหลังเลยเวลามื้อยา ก่อนนับว่า "ขาดยา" (ต้องตรงกับ schedules.service) */
 export const GRACE_MINUTES = 30;
@@ -34,6 +33,12 @@ const COMMAND_TTL_MINUTES = 15;
 export const OFFLINE_AFTER_SEC = 180;
 /** จำนวนคำสั่งสูงสุดที่ส่งให้เครื่องต่อหนึ่งรอบ sync */
 const MAX_COMMANDS_PER_SYNC = 5;
+/**
+ * ชนิดคำสั่งที่เลิกใช้แล้ว: สั่งจ่ายยาจากเว็บ
+ * ยาออกจากกล่องได้เฉพาะตอนมีคนกดปุ่มเขียวรับมื้อที่ถึงเวลาอยู่หน้ากล่อง
+ * คำสั่งชนิดนี้ที่ค้างอยู่ในฐานข้อมูลถูกปิดเป็น CANCELLED และไม่ถูกส่งให้กล่องอีก
+ */
+export const RETIRED_COMMAND_TYPE = 'DISPENSE';
 
 type SyncDose = {
   schedule_id: string;
@@ -276,7 +281,7 @@ export class DeviceService {
     // ถ้านับ SENT ด้วย wait จะตอบ "เปลี่ยน" ตลอด แล้วกล่องจะวนถามรัวไม่หยุด
     const pendingCommands = device.user_id
       ? await this.prisma.deviceCommand.count({
-          where: { device_id: deviceId, user_id: device.user_id, status: 'PENDING' },
+          where: { device_id: deviceId, user_id: device.user_id, status: 'PENDING', type: { not: RETIRED_COMMAND_TYPE } },
         })
       : 0;
     return { stateVersion, pendingCommands };
@@ -326,6 +331,12 @@ export class DeviceService {
 
   /** ดึงคำสั่งที่ค้างให้เครื่อง พร้อมหมดอายุคำสั่งที่ส่งไปแล้วแต่ไม่มีผลกลับ */
   private async claimCommands(deviceId: string, userId: string, now: Date) {
+    // เลิกให้เว็บสั่งจ่ายยาแล้ว คำสั่งจ่ายยาที่ยังค้างจากก่อนหน้า ต้องไม่ถึงกล่องเด็ดขาด
+    await this.prisma.deviceCommand.updateMany({
+      where: { device_id: deviceId, type: RETIRED_COMMAND_TYPE, status: { in: ['PENDING', 'SENT'] } },
+      data: { status: 'CANCELLED', result: 'ปิดการจ่ายยาจากเว็บแล้ว', completed_at: now },
+    });
+
     const expiredBefore = new Date(now.getTime() - COMMAND_TTL_MINUTES * 60 * 1000);
     await this.prisma.deviceCommand.updateMany({
       where: {
@@ -341,7 +352,12 @@ export class DeviceService {
     });
 
     const pending = await this.prisma.deviceCommand.findMany({
-      where: { device_id: deviceId, user_id: userId, status: { in: ['PENDING', 'SENT'] } },
+      where: {
+        device_id: deviceId,
+        user_id: userId,
+        status: { in: ['PENDING', 'SENT'] },
+        type: { not: RETIRED_COMMAND_TYPE },
+      },
       orderBy: { created_at: 'asc' },
       take: MAX_COMMANDS_PER_SYNC,
     });
@@ -506,48 +522,7 @@ export class DeviceService {
     });
   }
 
-  // ---------- Commands (เว็บสั่งจ่ายทันที) ----------
-
-  async queueCommand(deviceIdOrMac: string, dto: CreateDispenseCommandDto, userId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const device = await tx.device.findFirst({
-        where: { user_id: userId, OR: [{ id: deviceIdOrMac }, { mac_address: deviceIdOrMac }] },
-      });
-      if (!device) throw new NotFoundException('ไม่พบอุปกรณ์ที่ระบุ');
-
-      const owned = await tx.device.updateMany({
-        where: { id: device.id, user_id: userId }, data: { user_id: userId },
-      });
-      if (!owned.count) throw new NotFoundException('ไม่พบอุปกรณ์ที่จับคู่กับบัญชีนี้');
-
-      const compartment = await tx.compartment.findUnique({
-        where: { device_id_slot_number: { device_id: device.id, slot_number: dto.slot_number } },
-        include: { medication: true },
-      });
-
-      const type = dto.type ?? 'DISPENSE';
-
-      if (type === 'DISPENSE' && (!compartment?.medication_id || compartment.medication?.user_id !== userId)) {
-        throw new NotFoundException(`ช่องที่ ${dto.slot_number} ยังไม่ได้ใส่ยา จึงสั่งจ่ายไม่ได้`);
-      }
-      if (type === 'DISPENSE' && compartment && !compartment.is_active) {
-        throw new NotFoundException(`ช่องที่ ${dto.slot_number} ถูกปิดใช้งานอยู่`);
-      }
-
-      return tx.deviceCommand.create({
-        data: {
-          device_id: device.id,
-          user_id: userId,
-          type,
-          slot_number: dto.slot_number,
-          medication_id: compartment?.medication_id ?? null,
-          schedule_id: dto.schedule_id ?? null,
-          amount: dto.amount ?? compartment?.medication?.amount_per_dose ?? 1,
-          note: dto.note ?? null,
-        },
-      });
-    });
-  }
+  // ---------- Commands ----------
 
   async listCommands(deviceIdOrMac: string, userId: string, limit = 20) {
     const device = await this.prisma.device.findFirst({

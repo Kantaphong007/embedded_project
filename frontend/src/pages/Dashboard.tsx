@@ -38,7 +38,6 @@ export const Dashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [viewingMed, setViewingMed] = useState<Medication | null>(null);
-  const [dispenseNotice, setDispenseNotice] = useState<string | null>(null);
 
   const fetchData = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -69,31 +68,8 @@ export const Dashboard: React.FC = () => {
     fetchData();
   }, []);
 
-  const handleDispenseNow = async (med: Medication) => {
-    setActionLoading(med.id);
-    try {
-      const slotNumber = compartments.find((c) => c.medication_id === med.id)?.slot_number;
-
-      // กล่องยาออนไลน์และยาอยู่ในช่องจริง: ส่งคำสั่งไปให้ฮาร์ดแวร์จ่าย
-      // เครื่องจะเป็นผู้บันทึกผลกลับมาเองผ่าน POST /api/device/events
-      // จึงไม่สร้าง IntakeLog จากฝั่งเว็บเพื่อไม่ให้เกิดประวัติซ้ำซ้อน
-      if (device && slotNumber && device.status === 'ONLINE') {
-        await clientApi.dispenseOnDevice(device.id, slotNumber, med.amount_per_dose);
-        setDispenseNotice(
-          `ส่งคำสั่งจ่าย "${med.name}" (ช่อง ${slotNumber}) ไปยังกล่องยาแล้ว รอเครื่องรับคำสั่งและรายงานผลกลับ`,
-        );
-        await fetchData(true);
-        return;
-      }
-
-      setDispenseNotice('กรุณาจับคู่กล่องและรอให้เครื่องออนไลน์ก่อนสั่งจ่ายยา');
-    } catch (e) {
-      alert('เกิดข้อผิดพลาดในการสั่งจ่ายยา');
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
+  // ไม่มีปุ่มสั่งจ่ายยาจากเว็บ: ยาออกจากกล่องได้เฉพาะตอนมีคนกดปุ่มเขียวอยู่หน้ากล่อง
+  // (สั่งจากเว็บได้ ยาจะออกมาวางทิ้งไว้ทั้งที่ไม่มีใครอยู่รับ)
   const handleMarkMissed = async (med: Medication) => {
     if (!device) return;
     setActionLoading(med.id);
@@ -182,21 +158,6 @@ export const Dashboard: React.FC = () => {
           icon={Cpu}
         />
       </div>
-
-      {/* แจ้งผลการส่งคำสั่งไปยังฮาร์ดแวร์ */}
-      {dispenseNotice && (
-        <div className="flex items-start gap-2 rounded-lg border border-[#c6dcc9] bg-[#eef6ee] px-4 py-3 text-xs text-[#2f5137]">
-          <Cpu className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="flex-1">{dispenseNotice}</span>
-          <button
-            type="button"
-            onClick={() => setDispenseNotice(null)}
-            className="font-bold text-[#567d63] hover:underline"
-          >
-            ปิด
-          </button>
-        </div>
-      )}
 
       {/* Compartment Box Management Component */}
       {device && <CompartmentBox
@@ -298,7 +259,7 @@ export const Dashboard: React.FC = () => {
                       </div>
 
                       <div className="shrink-0">
-                        {isDispensing || actionLoading === med.id ? (
+                        {isDispensing ? (
                           <div className="px-4 py-2 rounded-full bg-[#fff6e5] text-[#8a5d14] text-xs font-bold border border-[#f7e0b5] flex items-center gap-1.5 animate-pulse">
                             <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#d97706]" />
                             <span>กำลังจ่ายยา...</span>
@@ -310,20 +271,13 @@ export const Dashboard: React.FC = () => {
                           </div>
                         ) : (
                           <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => handleDispenseNow(med)}
-                              disabled={actionLoading === med.id}
-                              className="btn-primary !py-2 !px-4 !text-xs flex items-center gap-1.5 disabled:opacity-60"
-                            >
-                              <Check className="w-4 h-4" />
-                              <span>จ่ายยา</span>
-                            </button>
+                            <span className="text-[11px] text-[#586759]">รับยาโดยกดปุ่มเขียวที่กล่อง</span>
                             <button
                               onClick={() => handleMarkMissed(med)}
                               disabled={actionLoading === med.id}
                               className="btn-secondary !py-2 !px-3 !text-xs disabled:opacity-60"
                             >
-                              ข้าม
+                              {actionLoading === med.id ? 'กำลังบันทึก...' : 'ข้าม'}
                             </button>
                           </div>
                         )}

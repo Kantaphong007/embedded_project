@@ -162,12 +162,13 @@ model DeviceCommand {
   id            String    @id @default(uuid())
   device_id     String
   device        Device    @relation(fields: [device_id], references: [id], onDelete: Cascade)
-  type          String    @default("DISPENSE") // DISPENSE, BUZZ, SYNC_TIME, CANCEL
+  // BUZZ, CANCEL, SYNC_TIME — DISPENSE (สั่งจ่ายยาจากเว็บ) เลิกใช้แล้ว ที่ค้างอยู่ถูกปิดเป็น CANCELLED
+  type          String    @default("BUZZ")
   slot_number   Int?
   medication_id String?
   schedule_id   String?
   amount        Float     @default(1)
-  status        String    @default("PENDING") // PENDING, SENT, DONE, FAILED, EXPIRED
+  status        String    @default("PENDING") // PENDING, SENT, DONE, FAILED, EXPIRED, CANCELLED
   note          String?
   result        String?
   created_at    DateTime  @default(now())
